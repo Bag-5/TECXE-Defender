@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tecxe-defender.local/contracts/enrollment/endpoint-enrollment.schema.json",
+  "title": "TECXE-Defender Endpoint Enrollment & Agent API v1.0",
+  "type": "object",
+  "required": ["enroll_request", "enroll_response", "heartbeat_request", "heartbeat_response"],
+  "properties": {
+    "enroll_request": {
+      "description": "POST /api/v1/agent/enroll — unauthenticated, requires a single-use enrollment token issued by an administrator (POST /api/v1/enrollment-tokens).",
+      "type": "object",
+      "required": ["token", "hostname", "device_id"],
+      "properties": {
+        "token": { "type": "string", "minLength": 16, "maxLength": 512 },
+        "hostname": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "device_id": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Stable device identifier (Windows MachineGuid)." },
+        "os_name": { "type": "string", "maxLength": 100 },
+        "os_version": { "type": "string", "maxLength": 100 },
+        "architecture": { "type": "string", "maxLength": 64 },
+        "agent_version": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "enroll_response": {
+      "type": "object",
+      "required": ["endpoint_id", "credential", "server_time"],
+      "properties": {
+        "endpoint_id": { "type": "string", "format": "uuid" },
+        "credential": { "type": "string", "description": "High-entropy device secret, returned exactly once. The agent protects it with OS storage (DPAPI on Windows)." },
+        "server_time": { "type": "string", "format": "date-time" }
+      }
+    },
+    "heartbeat_request": {
+      "description": "POST /api/v1/agent/heartbeat — Authorization: Bearer <endpoint_id>.<credential>.",
+      "type": "object",
+      "properties": {
+        "agent_version": { "type": "string", "maxLength": 64 },
+        "uptime_seconds": { "type": "number", "minimum": 0 },
+        "cpu_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "memory_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "disk_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "queue_pending": { "type": ["integer", "null"], "minimum": 0 },
+        "queue_dropped": { "type": ["integer", "null"], "minimum": 0, "description": "Cumulative events dropped due to queue limits; surfaced so loss is never silent." },
+        "collectors": { "type": "object", "additionalProperties": { "enum": ["ok", "degraded", "unavailable", "disabled"] } }
+      }
+    },
+    "heartbeat_response": {
+      "type": "object",
+      "required": ["status", "server_time"],
+      "properties": {
+        "status": { "const": "ok" },
+        "server_time": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "x-compatibility": {
+    "credential_format": "Authorization: Bearer <endpoint_id>.<credential>",
+    "revocation": "Revoking an endpoint invalidates all its credentials immediately; agent requests receive 401.",
+    "replay_notes": "Enrollment tokens are single-use and short-lived; event UUID uniqueness plus ack-after-commit prevents duplicate persistence."
+  }
+}

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from tecxe_api import __version__
 from tecxe_api.core.config import Settings
+from tecxe_api.db.session import ping_database
 from tecxe_api.schemas.health import DependencyCheck, LivenessResponse, ReadinessResponse
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -33,19 +34,28 @@ async def liveness(request: Request) -> LivenessResponse:
 )
 async def readiness(request: Request) -> ReadinessResponse | JSONResponse:
     settings = _settings(request)
+    engine = getattr(request.app.state, "engine", None)
+    checks: list[DependencyCheck] = []
 
-    # Phase 04 adds the database connectivity check here.
-    checks: list[DependencyCheck] = [
-        DependencyCheck(
-            name="database",
-            status="not_configured",
-            detail="Database integration arrives in Phase 04.",
+    if engine is None:
+        checks.append(
+            DependencyCheck(
+                name="database",
+                status="not_configured",
+                detail="DATABASE_URL is not configured.",
+            )
         )
-    ]
+    else:
+        ok, detail = ping_database(engine)
+        checks.append(
+            DependencyCheck(
+                name="database",
+                status="ok" if ok else "unavailable",
+                detail=None if ok else detail,
+            )
+        )
 
-    ready = all(check.status == "ok" for check in checks) or all(
-        check.status == "not_configured" for check in checks
-    )
+    ready = all(check.status in ("ok", "not_configured") for check in checks)
     payload = ReadinessResponse(
         status="ready" if ready else "degraded",
         service=settings.app_name,

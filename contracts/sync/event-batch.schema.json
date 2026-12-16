@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tecxe-defender.local/contracts/sync/event-batch.schema.json",
+  "title": "TECXE-Defender Event Synchronization v1.0",
+  "description": "Request and response contracts for POST /api/v1/agent/events. Authentication: Authorization: Bearer <endpoint_id>.<credential>. Delivery is at-least-once with deduplicated persistence (not exactly-once networking).",
+  "type": "object",
+  "required": ["request", "response"],
+  "properties": {
+    "request": {
+      "type": "object",
+      "required": ["events"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": { "$ref": "../events/event-envelope.schema.json" }
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["results", "accepted", "duplicate", "rejected"],
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["event_id", "status"],
+            "properties": {
+              "event_id": { "type": "string" },
+              "status": { "enum": ["accepted", "duplicate", "rejected"] },
+              "reason": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "accepted": { "type": "integer", "minimum": 0 },
+        "duplicate": { "type": "integer", "minimum": 0 },
+        "rejected": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "x-agent-behavior": {
+    "accepted": "Remove event from local outbox.",
+    "duplicate": "Remove event from local outbox (already persisted server-side).",
+    "rejected": "Remove event from local outbox after logging the reason; invalid events are not retried forever.",
+    "retryable_failures": "HTTP 429 and 5xx and network errors: keep events queued with exponential backoff and jitter; honor Retry-After when present.",
+    "auth_failure": "HTTP 401/403: stop syncing and surface credential problem; events stay queued."
+  }
+}

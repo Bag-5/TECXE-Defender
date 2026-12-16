@@ -107,7 +107,9 @@ def test_unhandled_exception_returns_generic_500_without_details(
 
 
 def test_docs_disabled_in_production() -> None:
-    production = Settings(_env_file=None, app_env="production")
+    production = Settings(
+        _env_file=None, app_env="production", app_secret_key="prod-like-secret-with-32-bytes-minimum!"
+    )
     app = create_app(production)
     with TestClient(app) as local_client:
         assert local_client.get("/docs").status_code == 404

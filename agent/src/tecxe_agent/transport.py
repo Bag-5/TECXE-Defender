@@ -1,0 +1,223 @@
+"""Authenticated HTTPS transport for enrollment, heartbeat, and event ingestion."""
+
+from __future__ import annotations
+
+import logging
+from datetime import timezone
+from email.utils import parsedate_to_datetime
+from typing import Any
+
+import httpx
+
+from .config import AgentConfig
+
+log = logging.getLogger("tecxe_agent.transport")
+
+ENROLL_PATH = "/api/v1/agent/enroll"
+HEARTBEAT_PATH = "/api/v1/agent/heartbeat"
+EVENTS_PATH = "/api/v1/agent/events"
+
+CONNECT_TIMEOUT_SECONDS = 5.0
+READ_TIMEOUT_SECONDS = 15.0
+MAX_EVENTS_PER_REQUEST = 500
+
+
+class AgentTransportError(Exception):
+    """Base class for transport failures."""
+
+
+class TransportError(AgentTransportError):
+    """Network error, 5xx, or 429. ``retryable`` is True for transient faults."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = True,
+        retry_after: float | None = None,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.retry_after = retry_after
+        self.status_code = status_code
+
+
+class AuthError(AgentTransportError):
+    """401/403: credential invalid or endpoint revoked. Never retried."""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retryable = False
+
+
+def parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+        return max(0.0, seconds)
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(text)
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        delta = (when - __import__("datetime").datetime.now(timezone.utc)).total_seconds()
+        return max(0.0, delta)
+    except (TypeError, ValueError):
+        return None
+
+
+class AgentTransport:
+    def __init__(
+        self,
+        config: AgentConfig,
+        *,
+        client: httpx.Client | None = None,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.config = config
+        self._owns_client = client is None
+        if client is not None:
+            self._client = client
+        else:
+            timeout = httpx.Timeout(
+                READ_TIMEOUT_SECONDS,
+                connect=CONNECT_TIMEOUT_SECONDS,
+                read=READ_TIMEOUT_SECONDS,
+                write=READ_TIMEOUT_SECONDS,
+                pool=CONNECT_TIMEOUT_SECONDS,
+            )
+            self._client = httpx.Client(
+                base_url=config.server_url.rstrip("/"),
+                timeout=timeout,
+                verify=config.verify_tls,
+                transport=transport,
+                follow_redirects=False,
+            )
+
+    def close(self) -> None:
+        if self._owns_client:
+            try:
+                self._client.close()
+            except Exception:
+                pass
+
+    def __enter__(self) -> "AgentTransport":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # ---------------------------------------------------------------- helpers
+    def _auth_headers(self) -> dict[str, str]:
+        endpoint_id = self.config.endpoint_id
+        credential = self.config.get_credential()
+        if not endpoint_id or not credential:
+            raise AuthError("agent is not enrolled")
+        return {"Authorization": f"Bearer {endpoint_id}.{credential}"}
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: dict[str, Any],
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        try:
+            response = self._client.request(
+                method, path, json=json_body, headers=headers or {}
+            )
+        except httpx.TimeoutException:
+            raise TransportError("request timed out", retryable=True) from None
+        except httpx.HTTPError:
+            raise TransportError("network error", retryable=True) from None
+
+        status = response.status_code
+        if status in (401, 403):
+            raise AuthError(f"agent authentication failed (HTTP {status})", status_code=status)
+        if status == 429:
+            raise TransportError(
+                "rate limited (HTTP 429)",
+                retryable=True,
+                retry_after=parse_retry_after(response.headers.get("Retry-After")),
+                status_code=status,
+            )
+        if status >= 500:
+            raise TransportError(
+                f"server error (HTTP {status})",
+                retryable=True,
+                retry_after=parse_retry_after(response.headers.get("Retry-After")),
+                status_code=status,
+            )
+        if status >= 400:
+            raise TransportError(
+                f"request rejected (HTTP {status})",
+                retryable=False,
+                status_code=status,
+            )
+        try:
+            data = response.json()
+        except ValueError:
+            raise TransportError(
+                f"invalid JSON response (HTTP {status})",
+                retryable=True,
+                status_code=status,
+            ) from None
+        if not isinstance(data, dict):
+            raise TransportError(
+                f"unexpected response shape (HTTP {status})",
+                retryable=True,
+                status_code=status,
+            )
+        return data
+
+    # ------------------------------------------------------------------- API
+    def enroll(
+        self,
+        *,
+        token: str,
+        hostname: str,
+        device_id: str,
+        os_name: str = "",
+        os_version: str = "",
+        architecture: str = "",
+        agent_version: str = "",
+    ) -> dict[str, Any]:
+        body = {
+            "token": token,
+            "hostname": hostname,
+            "device_id": device_id,
+            "os_name": os_name,
+            "os_version": os_version,
+            "architecture": architecture,
+            "agent_version": agent_version,
+        }
+        data = self._request("POST", ENROLL_PATH, json_body=body)
+        if not data.get("endpoint_id") or not data.get("credential"):
+            raise TransportError("enrollment response missing identity", retryable=False)
+        return data
+
+    def heartbeat(self, payload: dict[str, Any]) -> dict[str, Any]:
+        headers = self._auth_headers()
+        return self._request("POST", HEARTBEAT_PATH, json_body=payload, headers=headers)
+
+    def send_events(self, events: list[dict[str, Any]]) -> dict[str, Any]:
+        if not events:
+            return {"results": [], "accepted": 0, "duplicate": 0, "rejected": 0}
+        if len(events) > MAX_EVENTS_PER_REQUEST:
+            raise ValueError(f"batch too large: {len(events)} > {MAX_EVENTS_PER_REQUEST}")
+        headers = self._auth_headers()
+        data = self._request("POST", EVENTS_PATH, json_body={"events": events}, headers=headers)
+        if not isinstance(data.get("results"), list):
+            data["results"] = []
+        data.setdefault("accepted", 0)
+        data.setdefault("duplicate", 0)
+        data.setdefault("rejected", 0)
+        return data

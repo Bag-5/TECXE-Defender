@@ -6,13 +6,15 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 Environment = Literal["development", "test", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+DEFAULT_CORS_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 
 
 class Settings(BaseSettings):
@@ -35,8 +37,23 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8000, ge=1, le=65535)
     log_level: LogLevel = "INFO"
 
-    # Reserved for administrator session/token signing in Phase 06. Unused in Phase 03.
+    # Secret used to sign administrator access tokens (Phase 06+).
     app_secret_key: SecretStr | None = None
+
+    # SQLAlchemy URL, e.g. postgresql+psycopg://user:pass@host/db?sslmode=require
+    database_url: SecretStr | None = None
+
+    # Phase 06 authentication settings.
+    access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
+    login_rate_limit_attempts: int = Field(default=10, ge=1, le=1000)
+    login_rate_limit_window_seconds: int = Field(default=300, ge=1, le=86400)
+
+    # Phase 09/10 endpoint enrollment and liveness settings.
+    enrollment_token_ttl_seconds: int = Field(default=600, ge=60, le=86400)
+    endpoint_offline_after_seconds: int = Field(default=90, ge=10, le=3600)
+    agent_event_rate_limit_per_minute: int = Field(default=120, ge=1, le=10000)
+
+    cors_origins: str = Field(default=",".join(DEFAULT_CORS_ORIGINS))
 
     @field_validator("app_env", mode="before")
     @classmethod
@@ -48,6 +65,23 @@ class Settings(BaseSettings):
     def _normalize_log_level(cls, value: object) -> object:
         return value.strip().upper() if isinstance(value, str) else value
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip()
+            if value.startswith("postgresql://"):
+                # Default to the psycopg driver when a bare URL is supplied.
+                value = "postgresql+psycopg://" + value[len("postgresql://") :]
+            return value or None
+        return value
+
+    @model_validator(mode="after")
+    def _require_production_secret(self) -> "Settings":
+        if self.app_env in ("production", "staging") and self.app_secret_key is None:
+            raise ValueError("APP_SECRET_KEY is required outside development/test")
+        return self
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
@@ -56,6 +90,24 @@ class Settings(BaseSettings):
     def docs_enabled(self) -> bool:
         # Interactive API docs are disabled in production to avoid exposing the surface map.
         return self.app_env != "production"
+
+    @property
+    def secret_key(self) -> str:
+        return (
+            self.app_secret_key.get_secret_value()
+            if self.app_secret_key is not None
+            else "insecure-development-only-key"
+        )
+
+    @property
+    def sqlalchemy_database_url(self) -> str | None:
+        if self.database_url is None:
+            return None
+        return self.database_url.get_secret_value()
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
 @lru_cache(maxsize=1)

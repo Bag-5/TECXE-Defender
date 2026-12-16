@@ -1,0 +1,406 @@
+"""Agent lifecycle runner: collectors -> outbox -> authenticated sync + heartbeat."""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+import threading
+import time
+from typing import Any
+
+import psutil
+
+from .config import AgentConfig
+from .platforms.base import Collector
+from .queue import EventQueue
+from .transport import AgentTransport, AuthError, TransportError
+
+log = logging.getLogger("tecxe_agent.runner")
+
+DEFAULT_SYNC_BATCH_SIZE = 200
+MAX_SYNC_BATCH_SIZE = 500
+DEFAULT_BASE_BACKOFF_SECONDS = 2.0
+COLLECTOR_LOOP_TICK_SECONDS = 0.2
+
+
+def _default_collectors(config: AgentConfig) -> list[Collector]:
+    if sys.platform != "win32":
+        # Linux collection is a later phase; do not fake collectors.
+        return []
+    try:
+        from .platforms.windows import collectors as windows_collectors
+
+        return windows_collectors(config)
+    except Exception as exc:  # pragma: no cover - defensive
+        log.error("failed to initialize Windows collectors", extra={"error_type": type(exc).__name__})
+        return []
+
+
+class AgentRunner:
+    def __init__(
+        self,
+        config: AgentConfig,
+        *,
+        transport: AgentTransport | None = None,
+        event_queue: EventQueue | None = None,
+        collectors: list[Collector] | None = None,
+        data_dir: str | os.PathLike[str] | None = None,
+        base_backoff_seconds: float = DEFAULT_BASE_BACKOFF_SECONDS,
+    ) -> None:
+        self.config = config
+        self.data_dir = data_dir
+        self.transport = transport if transport is not None else AgentTransport(config)
+        self.queue = event_queue if event_queue is not None else EventQueue.from_config(config, data_dir)
+        self.collectors: list[Collector] = (
+            list(collectors) if collectors is not None else _default_collectors(config)
+        )
+        self.base_backoff_seconds = float(base_backoff_seconds)
+        self.chunk_size = DEFAULT_SYNC_BATCH_SIZE
+
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._started_monotonic = time.monotonic()
+        self._next_due: dict[str, float] = {}
+        self._collector_lock = threading.Lock()
+        self.auth_failed = False
+        self._auth_logged = False
+        self.rejected_total = 0
+        self.last_sync_error: str = ""
+
+        try:
+            psutil.cpu_percent(interval=None)  # prime the non-blocking counter
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------- collection
+    def _safe_poll(self, collector: Collector) -> list[dict[str, Any]]:
+        try:
+            events = collector.poll()
+        except Exception as exc:
+            log.warning(
+                "collector poll failed",
+                extra={"collector": getattr(collector, "name", "unknown"), "error_type": type(exc).__name__},
+            )
+            return []
+        if not events:
+            return []
+        if len(events) > 10_000:
+            events = events[:10_000]
+        return events
+
+    def collect_once(self) -> dict[str, int]:
+        """Poll every collector once and enqueue any emitted envelopes."""
+        enqueued = 0
+        duplicates = 0
+        for collector in self.collectors:
+            with self._collector_lock:
+                events = self._safe_poll(collector)
+            for envelope in events:
+                try:
+                    if self.queue.enqueue(envelope):
+                        enqueued += 1
+                    else:
+                        duplicates += 1
+                except Exception as exc:
+                    log.warning(
+                        "enqueue failed",
+                        extra={"collector": getattr(collector, "name", "unknown"), "error_type": type(exc).__name__},
+                    )
+        return {"collected": enqueued, "duplicates": duplicates}
+
+    def _collector_capabilities(self) -> dict[str, str]:
+        result: dict[str, str] = {}
+        for collector in self.collectors:
+            name = getattr(collector, "name", "unknown")
+            try:
+                status = str(collector.capabilities().get("status", "ok"))
+            except Exception:
+                status = "degraded"
+            if status not in ("ok", "degraded", "unavailable", "disabled"):
+                status = "degraded"
+            result[name] = status
+        return result
+
+    # -------------------------------------------------------------- heartbeat
+    def build_heartbeat(self) -> dict[str, Any]:
+        try:
+            cpu = float(psutil.cpu_percent(interval=None))
+            cpu = max(0.0, min(100.0, cpu))
+        except Exception:
+            cpu = None
+        try:
+            memory = float(psutil.virtual_memory().percent)
+            memory = max(0.0, min(100.0, memory))
+        except Exception:
+            memory = None
+        try:
+            system_drive = os.environ.get("SystemDrive", "C:") + os.sep
+            disk = float(psutil.disk_usage(system_drive).percent)
+            disk = max(0.0, min(100.0, disk))
+        except Exception:
+            disk = None
+        try:
+            stats = self.queue.stats()
+            pending = int(stats.get("pending", 0))
+            dropped = int(stats.get("dropped", 0))
+        except Exception:
+            pending, dropped = 0, 0
+
+        return {
+            "agent_version": self.config.agent_version,
+            "uptime_seconds": round(max(0.0, time.monotonic() - self._started_monotonic), 3),
+            "cpu_percent": cpu,
+            "memory_percent": memory,
+            "disk_percent": disk,
+            "queue_pending": pending,
+            "queue_dropped": dropped,
+            "collectors": self._collector_capabilities(),
+        }
+
+    def heartbeat_once(self) -> dict[str, Any]:
+        payload = self.build_heartbeat()
+        if self.auth_failed:
+            return {"sent": False, "auth_failed": True, "payload": payload}
+        try:
+            response = self.transport.heartbeat(payload)
+            return {"sent": True, "response": response, "payload": payload}
+        except AuthError:
+            self._set_auth_failed("heartbeat")
+            return {"sent": False, "auth_failed": True, "payload": payload}
+        except TransportError as exc:
+            self.last_sync_error = str(exc)
+            log.warning(
+                "heartbeat failed",
+                extra={"error": str(exc), "retryable": bool(getattr(exc, "retryable", True))},
+            )
+            return {"sent": False, "error": str(exc), "payload": payload}
+
+    def _set_auth_failed(self, operation: str) -> None:
+        self.auth_failed = True
+        if not self._auth_logged:
+            self._auth_logged = True
+            log.error(
+                "agent authentication failed; stopping sync until re-enrolled",
+                extra={"component": operation, "reason": "credential_invalid_or_revoked"},
+            )
+
+    # ------------------------------------------------------------------- sync
+    def sync_once(self) -> dict[str, Any]:
+        """Fetch due events, send bounded batches, ack/remove/nack per result."""
+        summary: dict[str, Any] = {
+            "sent": 0,
+            "accepted": 0,
+            "duplicate": 0,
+            "rejected": 0,
+            "batches": 0,
+            "error": None,
+            "auth_failed": False,
+        }
+        if self.auth_failed:
+            summary["auth_failed"] = True
+            summary["error"] = "auth_failed"
+            return summary
+
+        max_batches = 50
+        while summary["batches"] < max_batches and not self.auth_failed:
+            try:
+                batch = self.queue.fetch_batch(self.chunk_size)
+            except Exception as exc:
+                summary["error"] = f"queue: {type(exc).__name__}"
+                log.warning("queue fetch failed", extra={"error_type": type(exc).__name__})
+                return summary
+            if not batch:
+                break
+            batch_ids = [str(e.get("event_id")) for e in batch if e.get("event_id")]
+            summary["batches"] += 1
+            summary["sent"] += len(batch)
+            try:
+                response = self.transport.send_events(batch)
+            except AuthError as exc:
+                self._set_auth_failed("sync")
+                summary["auth_failed"] = True
+                summary["error"] = str(exc)
+                return summary
+            except TransportError as exc:
+                self.last_sync_error = str(exc)
+                summary["error"] = str(exc)
+                backoff = self.base_backoff_seconds
+                retry_after = getattr(exc, "retry_after", None)
+                if retry_after:
+                    backoff = max(backoff, min(300.0, float(retry_after)))
+                try:
+                    self.queue.nack(batch_ids, str(exc), backoff)
+                except Exception:
+                    pass
+                log.warning(
+                    "event sync failed; batch scheduled for retry",
+                    extra={"count": len(batch_ids), "error": str(exc)},
+                )
+                return summary
+            except Exception as exc:
+                self.last_sync_error = str(exc)
+                summary["error"] = str(exc)
+                try:
+                    self.queue.nack(batch_ids, str(exc), self.base_backoff_seconds)
+                except Exception:
+                    pass
+                return summary
+
+            ack_ids: list[str] = []
+            handled: set[str] = set()
+            results = response.get("results") if isinstance(response, dict) else None
+            if isinstance(results, list):
+                for item in results:
+                    if not isinstance(item, dict):
+                        continue
+                    event_id = str(item.get("event_id") or "")
+                    status = str(item.get("status") or "")
+                    if not event_id:
+                        continue
+                    if status in ("accepted", "duplicate"):
+                        handled.add(event_id)
+                        ack_ids.append(event_id)
+                        if status == "accepted":
+                            summary["accepted"] += 1
+                        else:
+                            summary["duplicate"] += 1
+                    elif status == "rejected":
+                        handled.add(event_id)
+                        ack_ids.append(event_id)
+                        summary["rejected"] += 1
+                        self.rejected_total += 1
+                        log.warning(
+                            "event rejected by backend",
+                            extra={
+                                "event_id": event_id,
+                                "reason": str(item.get("reason") or "unspecified"),
+                                "event_type": str((batch_by_id(batch).get(event_id) or {}).get("event_type", "")),
+                            },
+                        )
+            # Any event missing from the response is retried.
+            unhandled = [eid for eid in batch_ids if eid not in handled]
+            try:
+                if ack_ids:
+                    self.queue.ack(ack_ids)
+                if unhandled:
+                    self.queue.nack(unhandled, "missing from backend response", self.base_backoff_seconds)
+            except Exception as exc:
+                log.warning("queue update failed", extra={"error_type": type(exc).__name__})
+        return summary
+
+    # ---------------------------------------------------------------- one-shot
+    def run_once(self) -> dict[str, Any]:
+        """Single collection cycle + heartbeat + sync attempt (for --once/tests)."""
+        collect_result = self.collect_once()
+        heartbeat_result = self.heartbeat_once()
+        sync_result = self.sync_once()
+        try:
+            stats = self.queue.stats()
+        except Exception:
+            stats = {}
+        return {
+            "collected": collect_result["collected"],
+            "duplicates": collect_result["duplicates"],
+            "heartbeat": {
+                "sent": bool(heartbeat_result.get("sent")),
+                "auth_failed": bool(heartbeat_result.get("auth_failed", False)),
+                "error": heartbeat_result.get("error"),
+            },
+            "sync": sync_result,
+            "queue": stats,
+            "auth_failed": self.auth_failed,
+        }
+
+    # ------------------------------------------------------------- run loops
+    def _collector_loop(self) -> None:
+        default_interval = max(0.1, float(self.config.process_interval_seconds))
+        while not self._stop.is_set():
+            now = time.monotonic()
+            for collector in self.collectors:
+                if self._stop.is_set():
+                    break
+                name = getattr(collector, "name", "unknown")
+                due = self._next_due.get(name)
+                if due is not None and now < due:
+                    continue
+                try:
+                    interval = float(getattr(collector, "interval_seconds", default_interval))
+                except (TypeError, ValueError):
+                    interval = default_interval
+                interval = max(0.1, interval)
+                self._next_due[name] = now + interval
+                with self._collector_lock:
+                    events = self._safe_poll(collector)
+                for envelope in events:
+                    try:
+                        self.queue.enqueue(envelope)
+                    except Exception as exc:
+                        log.warning(
+                            "enqueue failed",
+                            extra={"collector": name, "error_type": type(exc).__name__},
+                        )
+            self._stop.wait(COLLECTOR_LOOP_TICK_SECONDS)
+
+    def _sync_loop(self) -> None:
+        interval = max(0.1, float(self.config.sync_interval_seconds))
+        while not self._stop.is_set():
+            if not self.auth_failed:
+                self.sync_once()
+            self._stop.wait(interval)
+
+    def _heartbeat_loop(self) -> None:
+        interval = max(0.1, float(self.config.heartbeat_interval_seconds))
+        while not self._stop.is_set():
+            if not self.auth_failed:
+                self.heartbeat_once()
+            self._stop.wait(interval)
+
+    def start(self) -> None:
+        """Start background daemon threads for collection, sync, and heartbeat."""
+        if self._threads and any(t.is_alive() for t in self._threads):
+            return
+        self._stop.clear()
+        self._started_monotonic = time.monotonic()
+        self._next_due = {}
+        targets = (
+            ("collector", self._collector_loop),
+            ("sync", self._sync_loop),
+            ("heartbeat", self._heartbeat_loop),
+        )
+        for name, target in targets:
+            thread = threading.Thread(target=target, name=f"tecxe-{name}", daemon=True)
+            thread.start()
+            self._threads.append(thread)
+
+    def stop(self, join_timeout: float = 5.0) -> None:
+        self._stop.set()
+        for thread in self._threads:
+            if thread.is_alive() and thread is not threading.current_thread():
+                thread.join(timeout=join_timeout)
+        self._threads = []
+
+    def run_forever(self) -> None:
+        self.start()
+        try:
+            while not self._stop.is_set():
+                self._stop.wait(0.5)
+        except KeyboardInterrupt:
+            log.info("interrupted; shutting down")
+        finally:
+            self.stop()
+            self.close()
+
+    def close(self) -> None:
+        try:
+            self.transport.close()
+        except Exception:
+            pass
+        try:
+            self.queue.close()
+        except Exception:
+            pass
+
+
+def batch_by_id(batch: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {str(e.get("event_id")): e for e in batch if isinstance(e, dict) and e.get("event_id")}

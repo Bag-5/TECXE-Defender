@@ -54,6 +54,24 @@ class BadRequestError(AppError):
     message = "The request is invalid."
 
 
+class UnauthorizedError(AppError):
+    status_code = 401
+    code = "unauthorized"
+    message = "Authentication is required."
+
+
+class ForbiddenError(AppError):
+    status_code = 403
+    code = "forbidden"
+    message = "You do not have permission to perform this action."
+
+
+class RateLimitedError(AppError):
+    status_code = 429
+    code = "rate_limited"
+    message = "Too many requests."
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "not_found"

@@ -11,6 +11,11 @@ dependencies = [
     "fastapi>=0.115,<1.0",
     "uvicorn>=0.32,<1.0",
     "pydantic-settings>=2.6,<3.0",
+    "email-validator>=2.2,<3.0",
+    "sqlalchemy>=2.0.36,<2.1",
+    "alembic>=1.14,<2.0",
+    "psycopg[binary]>=3.2,<4.0",
+    "PyJWT>=2.9,<3.0",
 ]
 
 [project.optional-dependencies]
@@ -18,6 +23,9 @@ dev = [
     "pytest>=8.3,<10.0",
     "httpx>=0.27,<1.0",
 ]
+
+[project.scripts]
+tecxe-api = "tecxe_api.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -16,7 +16,7 @@ def test_liveness_returns_ok(client: TestClient) -> None:
     }
 
 
-def test_readiness_reports_database_not_configured(client: TestClient) -> None:
+def test_readiness_reports_database_ok_when_configured(client: TestClient) -> None:
     response = client.get("/health/ready")
 
     assert response.status_code == 200
@@ -24,11 +24,32 @@ def test_readiness_reports_database_not_configured(client: TestClient) -> None:
     assert body["status"] == "ready"
     assert body["service"] == "TECXE-Defender"
     assert body["version"] == __version__
+    assert body["checks"] == [{"name": "database", "status": "ok", "detail": None}]
+
+
+def test_readiness_degrades_without_database(settings) -> None:
+    from fastapi.testclient import TestClient as TC
+
+    from tecxe_api.core.config import Settings
+    from tecxe_api.main import create_app
+
+    no_db = Settings(
+        _env_file=None,
+        app_env="test",
+        app_secret_key="test-secret-key-for-unit-tests-only-32bytes!",
+        database_url=None,
+    )
+    app = create_app(no_db)
+    with TC(app) as local_client:
+        response = local_client.get("/health/ready")
+
+    assert response.status_code == 200
+    body = response.json()
     assert body["checks"] == [
         {
             "name": "database",
             "status": "not_configured",
-            "detail": "Database integration arrives in Phase 04.",
+            "detail": "DATABASE_URL is not configured.",
         }
     ]
 

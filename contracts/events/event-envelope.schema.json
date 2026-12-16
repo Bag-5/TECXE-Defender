@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tecxe-defender.local/contracts/events/event-envelope.schema.json",
+  "title": "TECXE-Defender Event Envelope v1.0",
+  "description": "Normalized security telemetry event produced by the endpoint agent and accepted by POST /api/v1/agent/events. The backend owns endpoint identity; any endpoint_id field in payload or top-level is ignored.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["event_id", "schema_version", "source", "category", "event_type", "occurred_at", "payload"],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Stable per-event UUID; used for idempotent ingestion with (endpoint_id, event_id) uniqueness."
+    },
+    "schema_version": { "const": "1.0" },
+    "source": {
+      "type": "string",
+      "enum": ["process", "file", "network", "account", "system", "agent", "detection"]
+    },
+    "category": {
+      "type": "string",
+      "enum": ["process", "file", "network", "account", "system", "agent", "detection"]
+    },
+    "event_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+      "description": "Dot-notation type, e.g. process.started, file.modified, network.connection_opened, account.login_failed, system.autorun_added."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp with timezone offset (UTC recommended). Naive timestamps are rejected."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Event-type specific structured metadata. Encoded size must not exceed 16 KiB; oversized payloads are rejected, never truncated.",
+      "maxProperties": 200
+    }
+  },
+  "x-compatibility": {
+    "rejection": "Events failing validation are rejected individually with a reason; the rest of the batch is still processed.",
+    "unknown_fields": "Top-level and payload unknown fields are preserved in storage but never trusted for authorization or identity."
+  }
+}
