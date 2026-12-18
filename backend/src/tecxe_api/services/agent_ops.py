@@ -54,9 +54,24 @@ def validate_policy(definition: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def agent_policy_document(db: Session) -> dict[str, Any]:
+def agent_policy_document(db: Session, endpoint: Endpoint | None = None) -> dict[str, Any]:
     row = get_policy(db)
-    return {"version": row.version, **row.definition}
+    document: dict[str, Any] = {"version": row.version, **row.definition}
+    if endpoint is not None:
+        document["isolation"] = {
+            "isolated": bool(getattr(endpoint, "isolated", False)),
+            "reason": getattr(endpoint, "isolation_reason", None),
+        }
+        try:
+            from tecxe_api.services.policy_profiles import resolve_for_endpoint
+
+            resolved = resolve_for_endpoint(db, endpoint)
+            if resolved.get("policy"):
+                document["profile_policy"] = resolved["policy"]
+                document["applied_profiles"] = resolved.get("profiles", [])
+        except Exception:  # noqa: BLE001 - policy resolution must never break agent heartbeat
+            pass
+    return document
 
 
 def _synthetic_event(db: Session, endpoint: Endpoint, event_type: str, payload: dict[str, Any], key: str) -> Event | None:
@@ -67,6 +82,7 @@ def _synthetic_event(db: Session, endpoint: Endpoint, event_type: str, payload: 
     event = Event(
         event_id=event_id, endpoint_id=endpoint.id, schema_version="1.0", source="agent", category="agent",
         event_type=event_type, occurred_at=now, received_at=now, payload=payload,
+        tenant_id=getattr(endpoint, "tenant_id", None) or "default",
     )
     db.add(event)
     db.commit()

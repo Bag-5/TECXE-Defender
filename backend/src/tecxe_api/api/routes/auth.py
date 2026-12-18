@@ -14,6 +14,7 @@ from tecxe_api.core.security import create_access_token, hash_password, verify_p
 from tecxe_api.db.base import utcnow
 from tecxe_api.models import User
 from tecxe_api.schemas.auth import LoginRequest, TokenResponse, UserOut
+from tecxe_api.services import identity as identity_service
 from tecxe_api.services.audit import record_audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -58,6 +59,27 @@ def login(
         raise UnauthorizedError(
             "Invalid email or password.", details={"reason": "invalid_credentials"}
         )
+
+    if user.mfa_enabled:
+        if not payload.mfa_code:
+            raise UnauthorizedError(
+                "MFA code is required.",
+                details={"reason": "mfa_required"},
+            )
+        if not identity_service.verify_mfa(user, payload.mfa_code):
+            record_audit(
+                db,
+                actor_type="user",
+                actor_id=str(user.id),
+                action="auth.mfa_failed",
+                target_type="user",
+                target_id=str(user.id),
+                ip_address=ip,
+                user_id=user.id,
+                tenant_id=user.tenant_id,
+            )
+            db.commit()
+            raise UnauthorizedError("Invalid MFA code.", details={"reason": "invalid_mfa_code"})
 
     user.last_login_at = utcnow()
     record_audit(

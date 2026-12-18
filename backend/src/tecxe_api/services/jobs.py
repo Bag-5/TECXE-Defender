@@ -137,6 +137,12 @@ RECURRING: list[tuple[str, int, Callable[[object], dict], Callable[[object], boo
     ("intel.expire", 86400, lambda s: {}, lambda s: True),
     ("vuln.scan", 86400, lambda s: {}, lambda s: bool(getattr(s, "vuln_scan_enabled", False))),
     ("maintenance.purge_finished_jobs", 86400, lambda s: {"older_than_days": 7}, lambda s: True),
+    # Phases 59-80 recurring work (all in-process on the existing job worker).
+    ("notifications.deliver_pending", 60, lambda s: {}, lambda s: True),
+    ("siem.export_targets", 300, lambda s: {}, lambda s: True),
+    ("ticketing.sync_all", 300, lambda s: {}, lambda s: True),
+    ("retention.archive_events", 3600, lambda s: {}, lambda s: True),
+    ("compliance.generate_reports", 86400, lambda s: {"frameworks": ["cis"]}, lambda s: True),
 ]
 
 

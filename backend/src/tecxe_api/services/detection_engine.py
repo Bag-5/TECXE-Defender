@@ -263,12 +263,13 @@ def _link_alert_to_incident(
 
     if candidate is None:
         candidate = Incident(
-            title=f"{alert.title} — {endpoint.hostname or endpoint.device_id}",
+            title=f"{alert.title} - {endpoint.hostname or endpoint.device_id}",
             summary=alert.description,
             status="open",
             severity=alert.severity,
             created_at=now,
             updated_at=now,
+            tenant_id=getattr(endpoint, "tenant_id", None) or "default",
         )
         db.add(candidate)
         db.flush()
@@ -402,6 +403,7 @@ def evaluate_events(db: Session, endpoint: Endpoint, events: list[Event]) -> lis
                 recommended_action=rule.recommended_action,
                 created_at=now,
                 updated_at=now,
+                tenant_id=getattr(endpoint, "tenant_id", None) or "default",
             )
             db.add(alert)
             db.flush()

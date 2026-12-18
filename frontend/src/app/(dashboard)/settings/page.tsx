@@ -10,6 +10,7 @@ import type { ReadinessResponse } from "@/lib/types";
 
 import { AuditLogsSection } from "@/components/settings/AuditLogsSection";
 import { EnrollmentTokensSection } from "@/components/settings/EnrollmentTokensSection";
+import { SecuritySection } from "@/components/settings/SecuritySection";
 import { UsersSection } from "@/components/settings/UsersSection";
 import {
   Card,
@@ -21,7 +22,7 @@ import {
   StatusBadge,
 } from "@/components/ui";
 
-type TabId = "profile" | "users" | "tokens" | "audit" | "system";
+type TabId = "profile" | "security" | "users" | "tokens" | "audit" | "system";
 
 interface TabDefinition {
   id: TabId;
@@ -31,6 +32,7 @@ interface TabDefinition {
 
 const TABS: TabDefinition[] = [
   { id: "profile", label: "Profile", adminOnly: false },
+  { id: "security", label: "Security", adminOnly: false },
   { id: "users", label: "Users", adminOnly: true },
   { id: "tokens", label: "Enrollment tokens", adminOnly: true },
   { id: "audit", label: "Audit logs", adminOnly: true },
@@ -227,6 +229,7 @@ export default function SettingsPage() {
         className="tab-panel"
       >
         {activeTab === "profile" ? <ProfileSection /> : null}
+        {activeTab === "security" ? <SecuritySection /> : null}
         {activeTab === "users" && isAdmin ? <UsersSection /> : null}
         {activeTab === "tokens" && isAdmin ? <EnrollmentTokensSection /> : null}
         {activeTab === "audit" && isAdmin ? <AuditLogsSection /> : null}

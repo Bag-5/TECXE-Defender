@@ -26,7 +26,7 @@ interface AuthContextValue {
   loading: boolean;
   /** Human readable error from the last session bootstrap, if any. */
   error: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, mfaCode?: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
   isAdmin: boolean;
@@ -104,8 +104,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const result = await apiLogin(email.trim(), password);
+    async (email: string, password: string, mfaCode?: string) => {
+      const result = await apiLogin(email.trim(), password, mfaCode);
       setToken(result.access_token);
       setUser(result.user);
       setError(null);

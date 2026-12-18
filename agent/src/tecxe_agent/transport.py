@@ -20,6 +20,8 @@ RESPONSE_ACTIONS_PATH = "/api/v1/agent/actions"
 POLICY_PATH = "/api/v1/agent/policy"
 UPDATE_MANIFEST_PATH = "/api/v1/agent/update"
 UNINSTALL_VERIFY_PATH = "/api/v1/agent/uninstall/verify"
+CONSOLE_PATH = "/api/v1/agent/console"
+FORENSICS_PATH = "/api/v1/agent/forensics"
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 READ_TIMEOUT_SECONDS = 15.0
@@ -276,3 +278,86 @@ class AgentTransport:
     def verify_uninstall(self, token: str) -> bool:
         data = self._request("POST", UNINSTALL_VERIFY_PATH, json_body={"token": token}, headers=self._auth_headers())
         return bool(data.get("allowed"))
+
+    # ------------------------------------------------ Phases 61-63, 65
+    def lease_console_commands(self) -> dict[str, Any]:
+        data = self._request("GET", f"{CONSOLE_PATH}/commands", headers=self._auth_headers())
+        if not isinstance(data.get("commands"), list):
+            data["commands"] = []
+        return data
+
+    def send_console_command_result(self, command_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"{CONSOLE_PATH}/commands/{command_id}/result",
+            json_body=payload,
+            headers=self._auth_headers(),
+        )
+
+    def lease_forensics_collection(self) -> dict[str, Any]:
+        data = self._request("GET", f"{FORENSICS_PATH}/collections/lease", headers=self._auth_headers())
+        if not isinstance(data.get("collection"), dict):
+            data["collection"] = None
+        return data
+
+    def upload_forensics_artifact(
+        self,
+        collection_id: str,
+        *,
+        name: str,
+        artifact_type: str,
+        sha256: str,
+        content: bytes,
+    ) -> dict[str, Any]:
+        try:
+            response = self._client.request(
+                "POST",
+                f"{FORENSICS_PATH}/collections/{collection_id}/artifacts",
+                content=content,
+                headers={
+                    **self._auth_headers(),
+                    "Content-Type": "application/octet-stream",
+                    "x-artifact-name": name,
+                    "x-artifact-type": artifact_type,
+                    "x-artifact-sha256": sha256,
+                },
+            )
+        except httpx.TimeoutException:
+            raise TransportError("request timed out", retryable=True) from None
+        except httpx.HTTPError:
+            raise TransportError("network error", retryable=True) from None
+        status = response.status_code
+        if status in (401, 403):
+            raise AuthError(f"agent authentication failed (HTTP {status})", status_code=status)
+        if status >= 400:
+            raise TransportError(
+                f"upload rejected (HTTP {status})",
+                retryable=status >= 500,
+                status_code=status,
+            )
+        try:
+            data = response.json()
+        except ValueError:
+            raise TransportError("invalid JSON response", retryable=True) from None
+        return data if isinstance(data, dict) else {}
+
+    def complete_forensics_collection(
+        self, collection_id: str, *, status: str, failure_reason: str | None = None
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"{FORENSICS_PATH}/collections/{collection_id}/complete",
+            json_body={"status": status, "failure_reason": failure_reason},
+            headers=self._auth_headers(),
+        )
+
+    def report_isolation_state(self, *, isolated: bool, reason: str = "") -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/api/v1/agent/isolation/state",
+            json_body={"isolated": isolated, "reason": reason[:500]},
+            headers=self._auth_headers(),
+        )
+
+    def get_isolation_state(self) -> dict[str, Any]:
+        return self._request("GET", "/api/v1/agent/isolation", headers=self._auth_headers())

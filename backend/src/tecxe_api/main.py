@@ -18,7 +18,16 @@ from tecxe_api.core.rate_limit import build_limiter
 from tecxe_api.db.session import build_engine, build_session_factory
 
 # Import job handler modules so their @jobs.register handlers exist in every process.
-from tecxe_api.services import agent_ops, intel, sandbox, vulns  # noqa: E402,F401,I001
+from tecxe_api.services import (  # noqa: E402,F401,I001
+    agent_ops,
+    compliance,
+    intel,
+    notifications,
+    retention,
+    sandbox,
+    siem,
+    vulns,
+)
 from tecxe_api.services.jobs import JobWorker
 
 logger = get_logger(__name__)

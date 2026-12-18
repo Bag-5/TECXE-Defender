@@ -58,7 +58,14 @@ ACTION_TYPES: tuple[ActionTypeSpec, ...] = (
     ActionTypeSpec("block_network_connection", "Block network connection", 2, "Block a network connection or remote address.", required_parameters=("remote_ip",), parameter_types=(("remote_ip", str),)),
     ActionTypeSpec("disable_scheduled_task", "Disable scheduled task", 2, "Disable a scheduled task on the endpoint.", required_parameters=("task_name",), parameter_types=(("task_name", str),)),
     ActionTypeSpec("disable_service", "Disable service", 2, "Disable a Windows service on the endpoint.", required_parameters=("service_name",), parameter_types=(("service_name", str),)),
-    # Level 3 — manual administrator control only
+    # Phases 65/66 - containment and expanded response actions (same L2 constraints)
+    ActionTypeSpec("isolate_host", "Isolate host (network containment)", 2, "Apply endpoint firewall rules blocking all traffic except management access to the backend; reversible."),
+    ActionTypeSpec("restore_network", "Restore network connectivity", 2, "Remove the containment firewall rules applied by isolate_host and verify management connectivity is intact."),
+    ActionTypeSpec("kill_process_tree", "Kill process tree", 2, "Terminate an allowlisted non-protected process and its descendants after re-verifying process identity.", required_parameters=("pid", "process_name", "process_create_time"), parameter_types=(("pid", int), ("process_name", str), ("process_create_time", float))),
+    ActionTypeSpec("delete_persistence_entry", "Delete persistence entry", 2, "Remove a single allowlisted persistence entry (scheduled task, service, run key or cron entry) and verify removal.", required_parameters=("kind", "name", "location"), parameter_types=(("kind", str), ("name", str), ("location", str))),
+    ActionTypeSpec("block_file_hash", "Block file hash", 2, "Add a SHA-256 hash to the endpoint local enforcement blocklist so future executions are blocked.", required_parameters=("sha256",), parameter_types=(("sha256", str),)),
+    ActionTypeSpec("restore_quarantined_file", "Restore quarantined file", 2, "Restore a file previously quarantined by this agent to an allowlisted location after hash verification.", required_parameters=("quarantine_id", "destination", "sha256"), parameter_types=(("quarantine_id", str), ("destination", str), ("sha256", str))),
+    # Level 3 - manual administrator control only
     ActionTypeSpec("delete_system_file", "Delete system file", 3, "Delete a system file (manual administrator operation only).", required_parameters=("path",), parameter_types=(("path", str),)),
     ActionTypeSpec("major_configuration_change", "Major configuration change", 3, "Apply a major system configuration change (manual only)."),
     ActionTypeSpec("rebuild_system", "Rebuild compromised system", 3, "Rebuild/reimage a compromised endpoint (manual only)."),
@@ -66,7 +73,18 @@ ACTION_TYPES: tuple[ActionTypeSpec, ...] = (
     ActionTypeSpec("irreversible_remediation", "Irreversible remediation", 3, "Perform irreversible remediation (manual only)."),
 )
 ACTION_SPECS: dict[str, ActionTypeSpec] = {spec.action_type: spec for spec in ACTION_TYPES}
-EXECUTABLE_ACTION_TYPES = frozenset({"terminate_process", "quarantine_file"})
+EXECUTABLE_ACTION_TYPES = frozenset(
+    {
+        "terminate_process",
+        "quarantine_file",
+        "isolate_host",
+        "restore_network",
+        "kill_process_tree",
+        "delete_persistence_entry",
+        "block_file_hash",
+        "restore_quarantined_file",
+    }
+)
 ACTION_DISPATCH_LEASE_SECONDS = 90
 MAX_EXECUTION_ATTEMPTS = 3
 
@@ -275,6 +293,7 @@ def request_action(
         result=result,
         created_at=now,
         updated_at=now,
+        tenant_id=endpoint.tenant_id or "default",
     )
     db.add(action)
     db.flush()
@@ -295,6 +314,7 @@ def request_action(
             "justification": justification,
         },
         user_id=actor.id,
+        tenant_id=action.tenant_id,
     )
     db.commit()
     db.refresh(action)

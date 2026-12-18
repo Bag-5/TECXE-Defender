@@ -313,7 +313,11 @@ def record_response_result(
     if action.status != "dispatched":
         raise ConflictError("Response action is not currently leased to this endpoint.")
 
-    allowed_result_keys = {"verified", "method", "target", "sha256", "pid", "reason", "quarantine_id"}
+    allowed_result_keys = {
+        "verified", "method", "target", "sha256", "pid", "reason", "quarantine_id",
+        "previous_state", "restored", "removed_entries", "blocked_hash", "restored_path",
+        "pids", "process_count", "isolation_state",
+    }
     safe_result: dict[str, object] = {}
     for key, value in payload.result.items():
         if key not in allowed_result_keys:
@@ -435,6 +439,7 @@ def ingest_events(
                 "occurred_at": event.occurred_at,
                 "received_at": now,
                 "payload": event.payload,
+                "tenant_id": getattr(endpoint, "tenant_id", None) or "default",
             }
             for event in to_insert
         ]
@@ -498,7 +503,7 @@ def agent_policy(
     endpoint: Endpoint = Depends(get_agent_endpoint),
     db: Session = Depends(get_db),
 ) -> dict:
-    return agent_ops.agent_policy_document(db)
+    return agent_ops.agent_policy_document(db, endpoint)
 
 
 @router.get("/update")

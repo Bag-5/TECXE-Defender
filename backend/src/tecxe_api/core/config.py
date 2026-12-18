@@ -83,7 +83,28 @@ class Settings(BaseSettings):
     vuln_scan_enabled: bool = False  # calls api.osv.dev
     intel_feeds_enabled: bool = True  # only fetches feeds an admin configured
     virustotal_api_key: SecretStr | None = None
+    nvd_api_key: SecretStr | None = None
     geoip_db_path: str | None = None
+
+    # Phases 59-80. Local data directory for archives, forensic artifacts and PDFs.
+    data_dir: str = "data"
+    console_command_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    forensics_approval_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
+    forensics_max_bytes: int = Field(default=100 * 1024 * 1024, ge=1024, le=2 * 1024 * 1024 * 1024)
+    notification_max_attempts: int = Field(default=3, ge=1, le=10)
+    siem_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = Field(default=None, repr=False)
+    smtp_from: str = "tecxe-defender@localhost"
+    smtp_use_tls: bool = True
+    ticketing_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
+    sso_redirect_base_url: str = "http://127.0.0.1:3000"
+    artifact_write_dir: str | None = None
+    scim_bearer_token: SecretStr | None = None
+    scim_tenant_id: str = "default"
+    compliance_report_interval_days: int = Field(default=30, ge=1, le=366)
 
     cors_origins: str = Field(default=",".join(DEFAULT_CORS_ORIGINS))
 

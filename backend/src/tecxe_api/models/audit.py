@@ -26,3 +26,7 @@ class AuditLog(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # Phase 78: tamper-evident hash chain.
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    entry_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

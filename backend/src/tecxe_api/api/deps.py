@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -14,8 +15,27 @@ from tecxe_api.core.config import Settings
 from tecxe_api.core.errors import ForbiddenError, ServiceUnavailableError, UnauthorizedError
 from tecxe_api.core.security import decode_access_token, role_has_permission, verify_secret
 from tecxe_api.models import AgentCredential, Endpoint, User
+from tecxe_api.services import apikeys
 
 _bearer = HTTPBearer(auto_error=False)
+
+
+@dataclass(frozen=True)
+class ApiKeyPrincipal:
+    """Non-human caller authenticated by a scoped public API key."""
+
+    id: uuid.UUID
+    tenant_id: str
+    name: str
+    scopes: tuple[str, ...]
+    role: str = "api_key"
+    is_active: bool = True
+    email: str | None = None
+    full_name: str = "API key"
+
+    @property
+    def permissions(self) -> frozenset[str]:
+        return apikeys.permissions_for_scopes(self.scopes)
 
 _UNAUTHORIZED_HEADERS = {"WWW-Authenticate": "Bearer"}
 
@@ -44,10 +64,18 @@ def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
-) -> User:
+) -> User | ApiKeyPrincipal:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise UnauthorizedError(
             "Authentication is required.", details={"reason": "missing_token"}
+        )
+    if credentials.credentials.startswith(f"{apikeys.API_KEY_PREFIX}_"):
+        key = apikeys.authenticate(db, credentials.credentials)
+        return ApiKeyPrincipal(
+            id=key.id,
+            tenant_id=key.tenant_id,
+            name=key.name,
+            scopes=tuple(key.scopes or ()),
         )
     payload = decode_access_token(request.app.state.settings, credentials.credentials)
     if payload is None:
@@ -66,11 +94,17 @@ def get_current_user(
     return user
 
 
-def require_permission(permission: str) -> Callable[[User], User]:
-    def dependency(user: User = Depends(get_current_user)) -> User:
-        if not role_has_permission(user.role, permission):
+def require_permission(permission: str) -> Callable[..., User | ApiKeyPrincipal]:
+    def dependency(actor: User | ApiKeyPrincipal = Depends(get_current_user)) -> User | ApiKeyPrincipal:
+        if isinstance(actor, ApiKeyPrincipal):
+            if permission not in actor.permissions:
+                raise ForbiddenError(
+                    details={"required_permission": permission, "reason": "insufficient_api_key_scope"}
+                )
+            return actor
+        if not role_has_permission(actor.role, permission):
             raise ForbiddenError(details={"required_permission": permission})
-        return user
+        return actor
 
     return dependency
 

@@ -128,7 +128,16 @@ class EventBatchResponse(BaseModel):
 
 class AgentResponseActionOut(BaseModel):
     id: uuid.UUID
-    action_type: Literal["terminate_process", "quarantine_file"]
+    action_type: Literal[
+        "terminate_process",
+        "quarantine_file",
+        "isolate_host",
+        "restore_network",
+        "kill_process_tree",
+        "delete_persistence_entry",
+        "block_file_hash",
+        "restore_quarantined_file",
+    ]
     parameters: dict
     execution_expires_at: datetime
     dispatch_expires_at: datetime

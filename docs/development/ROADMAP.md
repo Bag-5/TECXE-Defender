@@ -8,7 +8,7 @@ Each phase lists its **goal** and **done when** criteria. Phases within a track 
 
 ## Implementation status (2026-12-18)
 
-Phases 31-58 are implemented locally (uncommitted) with backend and agent tests. Where the plan changed to fit the no-Docker, 4 GB budget or platform limits, the reason is below.
+Phases 31-80 are implemented locally with backend, agent, and frontend tests, and migration `0006_phases_59_80` is applied to the Neon development database. Where the plan changed to fit the no-Docker, 4 GB budget or platform limits, the reason is below.
 
 | Phase | Status | Notes |
 |---|---|---|
@@ -34,8 +34,12 @@ Phases 31-58 are implemented locally (uncommitted) with backend and agent tests.
 | 56 | Done | Offline IP scope, intel and sighting lookups; optional GeoIP and VirusTotal; DB cache |
 | 57 | Partial | Inventory on all OSes; CVE matching via OSV covers Linux distribution packages only |
 | 58 | Changed | Hash-only reputation lookup with approval. File upload needs forensic collection (Phase 63) |
+| 59-64 | Done | Hunting query language (filters, time ranges, stats, sort, limit) with saved queries; cross-host attack timeline, entity graph, and process trees. Dashboard pages under `/hunting` and `/investigation` |
+| 65-70 | Done | Response automation with dry-run and approval gates; read-only live console allowlist; forensics collection with approval and chain of custody; retention/archival with hashes; SOAR playbooks with versioning; notifications, ticketing, SIEM export, and scoped API keys. Dashboard pages under `/console`, `/forensics`, `/playbooks`, `/integrations` |
+| 71-74 | Done | AI triage, natural-language hunting, incident report drafting, guardrails self-test, and offline eval. All AI output is advisory and never authoritative. Dashboard page under `/ai` |
+| 75-80 | Done | Multi-tenant RLS policies, host groups, versioned policy profiles and assignments, compliance reports (CIS, ISO 27001, SOC 2, PCI DSS), SOC/executive dashboards with PDF snapshots, MFA, SSO providers, SCIM, and a tamper-evident audit hash chain. Dashboard page under `/enterprise` and a Security tab in `/settings` |
 
-No dashboard pages exist yet for Phases 37-58; their APIs are listed in `/docs`.
+Dashboard pages exist for every major feature area: endpoints, events, alerts, incidents, hunting, investigation, response, console, forensics, playbooks, integrations, AI operations, enterprise administration, and settings.
 
 ---
 

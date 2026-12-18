@@ -31,3 +31,4 @@ class Event(Base):
     occurred_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     received_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, default=utcnow)
     payload: Mapped[dict] = mapped_column(JsonType, nullable=False, default=dict)
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)

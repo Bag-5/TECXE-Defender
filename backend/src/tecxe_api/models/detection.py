@@ -81,6 +81,7 @@ class Alert(Base):
     closed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     ai_analysis: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
     ai_model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
 
 
 class Incident(Base):
@@ -103,6 +104,7 @@ class Incident(Base):
     )
     closed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     ai_summary: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
 
 
 class IncidentAlert(Base):

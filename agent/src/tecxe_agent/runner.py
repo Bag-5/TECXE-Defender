@@ -498,6 +498,108 @@ class AgentRunner:
                 break
         return summary
 
+    # ------------------------------------------------ Phases 61-63 console/forensics
+    def console_once(self) -> dict[str, Any]:
+        summary: dict[str, Any] = {"received": 0, "reported": 0, "error": None}
+        if self.auth_failed:
+            summary["error"] = "auth_failed"
+            return summary
+        try:
+            response = self.transport.lease_console_commands()
+        except AuthError as exc:
+            self._set_auth_failed("console")
+            summary["error"] = str(exc)
+            return summary
+        except (TransportError, AttributeError) as exc:
+            summary["error"] = str(exc)
+            return summary
+        from .console_ops import execute_console_command
+
+        commands = response.get("commands") if isinstance(response, dict) else None
+        if not isinstance(commands, list):
+            return summary
+        summary["received"] = len(commands)
+        for item in commands[:10]:
+            if not isinstance(item, dict):
+                continue
+            cmd_id = str(item.get("id") or "")
+            command = item.get("command")
+            args = item.get("args")
+            if not isinstance(command, str) or not isinstance(args, dict):
+                continue
+            status, output = execute_console_command(command, args)
+            payload = {
+                "result_id": str(uuid.uuid4()),
+                "status": status,
+                "output": output[:65536],
+                "error": None if status == "succeeded" else output[:512],
+            }
+            try:
+                self.transport.send_console_command_result(cmd_id, payload)
+                summary["reported"] += 1
+            except AuthError as exc:
+                self._set_auth_failed("console_result")
+                summary["error"] = str(exc)
+                break
+            except (TransportError, AttributeError) as exc:
+                summary["error"] = str(exc)
+                break
+        return summary
+
+    def forensics_once(self) -> dict[str, Any]:
+        summary: dict[str, Any] = {"collection_id": None, "uploaded": 0, "error": None}
+        if self.auth_failed:
+            summary["error"] = "auth_failed"
+            return summary
+        try:
+            response = self.transport.lease_forensics_collection()
+        except AuthError as exc:
+            self._set_auth_failed("forensics")
+            summary["error"] = str(exc)
+            return summary
+        except (TransportError, AttributeError) as exc:
+            summary["error"] = str(exc)
+            return summary
+        collection = response.get("collection") if isinstance(response, dict) else None
+        if not isinstance(collection, dict) or not collection.get("id"):
+            return summary
+        collection_id = str(collection["id"])
+        summary["collection_id"] = collection_id
+        artifacts = collection.get("artifacts") if isinstance(collection.get("artifacts"), list) else []
+        from .forensics_collect import collect_artifact
+
+        failures: list[str] = []
+        for artifact_type in artifacts[:7]:
+            if not isinstance(artifact_type, str):
+                continue
+            try:
+                name, content = collect_artifact(artifact_type)
+                
+
+                import hashlib
+
+                digest = hashlib.sha256(content).hexdigest()
+                self.transport.upload_forensics_artifact(
+                    collection_id, name=name, artifact_type=artifact_type, sha256=digest, content=content
+                )
+                summary["uploaded"] += 1
+            except AuthError as exc:
+                self._set_auth_failed("forensics_upload")
+                summary["error"] = str(exc)
+                return summary
+            except Exception as exc:  # noqa: BLE001 - collection continues with remaining artifacts
+                failures.append(f"{artifact_type}: {type(exc).__name__}: {str(exc)[:200]}")
+        final_status = "completed" if not failures else ("completed" if summary["uploaded"] else "failed")
+        try:
+            self.transport.complete_forensics_collection(
+                collection_id,
+                status=final_status,
+                failure_reason="; ".join(failures)[:1000] if failures else None,
+            )
+        except (AuthError, TransportError, AttributeError) as exc:
+            summary["error"] = str(exc)
+        return summary
+
     # ---------------------------------------------------------------- one-shot
     def run_once(self) -> dict[str, Any]:
         """Single collection cycle + heartbeat + sync attempt (for --once/tests)."""
@@ -505,6 +607,8 @@ class AgentRunner:
         heartbeat_result = self.heartbeat_once()
         sync_result = self.sync_once()
         response_result = self.response_once()
+        console_result = self.console_once()
+        forensics_result = self.forensics_once()
         try:
             stats = self.queue.stats()
         except Exception:
@@ -519,6 +623,8 @@ class AgentRunner:
             },
             "sync": sync_result,
             "response": response_result,
+            "console": console_result,
+            "forensics": forensics_result,
             "queue": stats,
             "auth_failed": self.auth_failed,
         }
@@ -561,6 +667,8 @@ class AgentRunner:
             if not self.auth_failed:
                 self.sync_once()
                 self.response_once()
+                self.console_once()
+                self.forensics_once()
             self.maintenance_once()
             self._stop.wait(interval)
 

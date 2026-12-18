@@ -22,7 +22,15 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/events", label: "Events" },
   { href: "/alerts", label: "Alerts" },
   { href: "/incidents", label: "Incidents" },
+  { href: "/hunting", label: "Hunting" },
+  { href: "/investigation", label: "Investigation" },
   { href: "/response", label: "Response" },
+  { href: "/console", label: "Console" },
+  { href: "/forensics", label: "Forensics" },
+  { href: "/playbooks", label: "Playbooks" },
+  { href: "/integrations", label: "Integrations" },
+  { href: "/ai", label: "AI Ops" },
+  { href: "/enterprise", label: "Enterprise" },
   { href: "/settings", label: "Settings" },
 ];
 

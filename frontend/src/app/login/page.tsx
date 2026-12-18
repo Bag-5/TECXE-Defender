@@ -13,6 +13,8 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,13 +37,23 @@ export default function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await login(trimmedEmail, password);
+      await login(trimmedEmail, password, mfaCode.trim() || undefined);
     } catch (caught) {
       if (caught instanceof ApiError) {
+        const reason =
+          caught.details && typeof caught.details === "object"
+            ? (caught.details as { reason?: string }).reason
+            : undefined;
         if (caught.status === 429) {
           setError(
             "Too many sign-in attempts. Wait a moment before trying again.",
           );
+        } else if (reason === "mfa_required") {
+          setMfaRequired(true);
+          setError("Enter the 6-digit code from your authenticator app.");
+        } else if (reason === "invalid_mfa_code") {
+          setMfaRequired(true);
+          setError("Invalid MFA code. Try again.");
         } else if (caught.status === 401) {
           setError("Invalid email or password.");
         } else {
@@ -100,6 +112,24 @@ export default function LoginPage() {
               required
             />
           </label>
+
+          {mfaRequired ? (
+            <label className="field">
+              <span className="field-label">MFA code</span>
+              <input
+                className="input"
+                type="text"
+                name="mfa_code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(event) => setMfaCode(event.target.value)}
+                placeholder="123456"
+                disabled={submitting}
+                required
+              />
+            </label>
+          ) : null}
 
           {error ? (
             <div className="banner banner-error" role="alert">

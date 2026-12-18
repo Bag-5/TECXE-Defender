@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
+    mfa_code: str | None = Field(default=None, max_length=32)
 
 
 class UserOut(BaseModel):

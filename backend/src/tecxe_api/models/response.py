@@ -41,6 +41,7 @@ class ResponsePolicy(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UtcDateTime, nullable=False, default=utcnow, onupdate=utcnow
     )
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
 
 
 class ResponseAction(Base):
@@ -75,6 +76,7 @@ class ResponseAction(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UtcDateTime, nullable=False, default=utcnow, onupdate=utcnow
     )
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
 
 
 class ApprovalDecision(Base):

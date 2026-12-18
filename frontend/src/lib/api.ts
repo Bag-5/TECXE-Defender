@@ -60,7 +60,7 @@ const API_PREFIX = "/api/v1";
 type QueryValue = string | number | boolean | undefined | null;
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   query?: Record<string, QueryValue>;
   /** Set to false for unauthenticated endpoints (login, health). */
@@ -184,7 +184,7 @@ function parseErrorEnvelope(payload: unknown): {
   return { code, message, requestId, details: error?.details };
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, query, auth = true, signal } = options;
 
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -247,10 +247,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 /* Auth                                                                       */
 /* -------------------------------------------------------------------------- */
 
-export function login(email: string, password: string): Promise<LoginResponse> {
+export function login(
+  email: string,
+  password: string,
+  mfaCode?: string,
+): Promise<LoginResponse> {
   return request<LoginResponse>(`${API_PREFIX}/auth/login`, {
     method: "POST",
-    body: { email, password },
+    body: mfaCode ? { email, password, mfa_code: mfaCode } : { email, password },
     auth: false,
   });
 }

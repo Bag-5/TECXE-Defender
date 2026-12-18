@@ -36,3 +36,7 @@ runtime-data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Runtime artifacts written by the backend
+backend/data/
+.workbuddy-ai/

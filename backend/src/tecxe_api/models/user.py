@@ -8,7 +8,7 @@ from datetime import datetime
 from sqlalchemy import Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from tecxe_api.db.base import Base, UtcDateTime, utcnow
+from tecxe_api.db.base import Base, JsonType, UtcDateTime, utcnow
 
 
 class User(Base):
@@ -22,3 +22,11 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    # Phases 75/76/78: tenant scope, platform administration, MFA and SSO identity.
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
+    is_platform_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    mfa_totp_secret: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    mfa_recovery_hashes: Mapped[list] = mapped_column(JsonType, nullable=False, default=list)
+    sso_provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sso_subject: Mapped[str | None] = mapped_column(String(300), nullable=True)

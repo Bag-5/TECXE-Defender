@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tecxe_api.db.base import Base, JsonType, UtcDateTime, utcnow
@@ -29,6 +29,12 @@ class Endpoint(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UtcDateTime, nullable=False, default=utcnow, onupdate=utcnow
     )
+    # Phases 75/77: tenant scope and host group tags.
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False, default="default", index=True)
+    tags: Mapped[list] = mapped_column(JsonType, nullable=False, default=list)
+    # Phase 65: network isolation state reported by the endpoint agent.
+    isolated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    isolation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     credentials: Mapped[list["AgentCredential"]] = relationship(
         back_populates="endpoint", cascade="all, delete-orphan"
