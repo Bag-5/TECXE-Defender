@@ -48,11 +48,15 @@ class HeartbeatRequest(BaseModel):
     queue_pending: int | None = Field(default=None, ge=0)
     queue_dropped: int | None = Field(default=None, ge=0)
     collectors: dict[str, str] = Field(default_factory=dict)
+    integrity: dict = Field(default_factory=dict)
+    resources: dict = Field(default_factory=dict)
+    policy_version: int = Field(default=0, ge=0)
 
 
 class HeartbeatResponse(BaseModel):
     status: Literal["ok"] = "ok"
     server_time: datetime
+    policy_version: int = 0
 
 
 class EventIn(BaseModel):

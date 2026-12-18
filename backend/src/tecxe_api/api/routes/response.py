@@ -69,12 +69,8 @@ def list_action_types(
     db: Session = Depends(get_db),
 ) -> list[ResponseActionTypeOut]:
     ensure_default_policies(db, request.app.state.settings)
-    policies = {
-        p.action_type: p for p in db.scalars(select(ResponsePolicy)).all()
-    }
     out: list[ResponseActionTypeOut] = []
     for spec in ACTION_TYPES:
-        policy = policies.get(spec.action_type)
         mode = (
             "automatic"
             if spec.response_level == 1

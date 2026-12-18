@@ -5,16 +5,14 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
+import tecxe_api.models  # noqa: F401 - registers models on Base.metadata
 from tecxe_api.core.config import Settings
 from tecxe_api.core.security import hash_password
 from tecxe_api.db.base import Base
 from tecxe_api.main import create_app
 from tecxe_api.models import User
-import tecxe_api.models  # noqa: F401 - registers models on Base.metadata
 
 ADMIN_EMAIL = "admin@example.com"
 ADMIN_PASSWORD = "Sup3r-Secret-Admin-Passw0rd!"

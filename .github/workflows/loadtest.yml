@@ -1,0 +1,36 @@
+# Phase 36: on-demand load test on a GitHub runner (keeps heavy work off the dev laptop).
+name: Load test
+
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        default: "100"
+      requests:
+        default: "20000"
+
+permissions:
+  contents: read
+
+jobs:
+  loadtest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Start API (SQLite, 2 workers)
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite:///./loadtest.db
+        run: |
+          python -c "from tecxe_api.core.config import Settings; from tecxe_api.db.session import build_engine; from tecxe_api.db.base import Base; import tecxe_api.models; Base.metadata.create_all(build_engine(Settings()))"
+          nohup uvicorn tecxe_api.main:app --port 8000 --workers 2 > api.log 2>&1 &
+          python ../deployment/local/healthcheck.py --retries 15
+      - name: Run load test
+        run: python scripts/loadtest.py --concurrency ${{ inputs.concurrency }} --requests ${{ inputs.requests }}

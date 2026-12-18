@@ -86,6 +86,14 @@ class AgentConfig:
 
     verify_tls: bool = True
 
+    # Phase 38: base64 Ed25519 public key for signed updates ("" disables updates).
+    update_public_key: str = ""
+    # Phase 42: critical-file monitoring paths (None = platform defaults).
+    fim_paths: list[str] | None = None
+    # Phase 43: self resource budgets.
+    cpu_budget_percent: float = 5.0
+    memory_budget_mb: float = 150.0
+
     # ---- credential helpers (never serialized in the clear, never logged) ----
     def set_credential(self, secret: str) -> None:
         self.credential_blob = protect_secret(secret) if secret else ""

@@ -162,7 +162,6 @@ def build_timeline(db: Session, incident: Incident) -> dict[str, Any]:
         .where(ResponseAction.incident_id == incident.id)
         .order_by(ResponseAction.created_at.asc())
     ).all()
-    endpoints = {e.id: e for e in db.scalars(select(Endpoint)).all()}
 
     event_db_ids = {e.id for e in events}
     relationships = (
@@ -518,7 +517,7 @@ def generate_report(
         )
     ai_findings = None
     if include_ai and incident.ai_summary:
-        ai_findings = {"model": f"see analysis record", "result": incident.ai_summary}
+        ai_findings = {"model": "see analysis record", "result": incident.ai_summary}
 
     recommendations: list[str] = []
     for alert in alerts:

@@ -8,16 +8,20 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 import psutil
 
-from .config import AgentConfig
-from .platforms.base import Collector
+from .config import AgentConfig, resolve_data_dir
+from .governor import ResourceGovernor
+from .integrity import IntegrityMonitor
+from .platforms.base import Collector, build_event
+from .policy import PolicyStore
 from .queue import EventQueue
 from .response_executor import execute_response_action
 from .transport import AgentTransport, AuthError, TransportError
+from .yara_scan import YaraScanner
 
 log = logging.getLogger("tecxe_agent.runner")
 
@@ -27,7 +31,31 @@ DEFAULT_BASE_BACKOFF_SECONDS = 2.0
 COLLECTOR_LOOP_TICK_SECONDS = 0.2
 
 
+POLICY_REFRESH_SECONDS = 300.0
+UPDATE_CHECK_SECONDS = 6 * 3600.0
+
+
+def _extra_collectors(config: AgentConfig, data_dir: Any) -> list[Collector]:
+    """Cross-platform collectors added in Phases 42 and 57."""
+    from .fim import CriticalFileMonitor
+    from .inventory import SoftwareInventoryCollector
+
+    try:
+        state_dir = resolve_data_dir(data_dir)
+    except Exception:
+        state_dir = None
+    return [CriticalFileMonitor(config.fim_paths, state_dir), SoftwareInventoryCollector()]
+
+
 def _default_collectors(config: AgentConfig) -> list[Collector]:
+    if sys.platform == "darwin":
+        try:
+            from .platforms.macos import collectors as mac_collectors
+
+            return mac_collectors(config)
+        except Exception as exc:  # pragma: no cover - defensive
+            log.error("failed to initialize macOS collectors", extra={"error_type": type(exc).__name__})
+            return []
     if sys.platform != "win32":
         if sys.platform.startswith("linux"):
             try:
@@ -62,8 +90,24 @@ class AgentRunner:
         self.transport = transport if transport is not None else AgentTransport(config)
         self.queue = event_queue if event_queue is not None else EventQueue.from_config(config, data_dir)
         self.collectors: list[Collector] = (
-            list(collectors) if collectors is not None else _default_collectors(config)
+            list(collectors)
+            if collectors is not None
+            else _default_collectors(config) + _extra_collectors(config, data_dir)
         )
+        state_dir = self.queue.db_path.parent if hasattr(self.queue, "db_path") else None
+        try:
+            config_path = AgentConfig.config_path(data_dir)
+        except Exception:
+            config_path = None
+        self.integrity = IntegrityMonitor(config_path)
+        self.governor = ResourceGovernor(config.cpu_budget_percent, config.memory_budget_mb)
+        self.policy = PolicyStore(state_dir) if state_dir is not None else None
+        self._last_policy_fetch = 0.0
+        self._last_update_check = 0.0
+        self.local_blocks = 0
+        self.yara = YaraScanner()
+        if self.policy is not None:
+            self.yara.load(self.policy.policy.get("yara_rules"))
         self.base_backoff_seconds = float(base_backoff_seconds)
         self.chunk_size = DEFAULT_SYNC_BATCH_SIZE
 
@@ -96,7 +140,72 @@ class AgentRunner:
             return []
         if len(events) > 10_000:
             events = events[:10_000]
-        return events
+        return self._apply_policy(events)
+
+    # ------------------------------------------------ Phases 43-44 policy
+    def _apply_policy(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if self.policy is None:
+            return events
+        if self.yara.active:
+            for envelope in events:
+                self.yara.annotate(envelope)
+        extra: list[dict[str, Any]] = []
+        for envelope in events:
+            indicator = self.policy.enforcement_decision(envelope)
+            if indicator is None:
+                continue
+            extra.append(self._local_block(envelope, indicator))
+        return events + extra
+
+    def _local_block(self, envelope: dict[str, Any], indicator: str) -> dict[str, Any]:
+        payload = envelope.get("payload") or {}
+        action_id = str(uuid.uuid4())
+        params = {
+            "pid": payload.get("pid"),
+            "process_name": payload.get("name"),
+            "process_create_time": payload.get("create_time"),
+        }
+        status, result = execute_response_action(action_id, "terminate_process", params, self.queue.db_path.parent)
+        self.local_blocks += 1
+        log.warning("local enforcement applied", extra={"indicator": indicator, "status": status})
+        return build_event(
+            "agent",
+            "agent",
+            "agent.local_enforcement",
+            {
+                "action_id": action_id,
+                "indicator": indicator,
+                "source_event_id": envelope.get("event_id"),
+                "status": status,
+                "result": result,
+                "policy_version": self.policy.version if self.policy else 0,
+            },
+        )
+
+    def maintenance_once(self, force: bool = False) -> dict[str, Any]:
+        """Refresh cached policy and check for signed updates (both best-effort)."""
+        out: dict[str, Any] = {"policy_updated": False, "update": None}
+        now = time.monotonic()
+        self.governor.sample()
+        if self.auth_failed:
+            return out
+        if self.policy is not None and (force or now - self._last_policy_fetch >= POLICY_REFRESH_SECONDS):
+            self._last_policy_fetch = now
+            try:
+                out["policy_updated"] = self.policy.update(self.transport.get_policy())
+                self.yara.load(self.policy.policy.get("yara_rules"))
+            except (TransportError, AuthError, AttributeError, ValueError):
+                pass  # offline: keep the cached policy
+        if self.config.update_public_key and (force or now - self._last_update_check >= UPDATE_CHECK_SECONDS):
+            self._last_update_check = now
+            try:
+                from .updater import check_and_stage
+
+                decision = check_and_stage(self.transport, self.config, self.queue.db_path.parent)
+                out["update"] = decision.reason
+            except Exception as exc:
+                out["update"] = f"failed: {type(exc).__name__}"
+        return out
 
     def collect_once(self) -> dict[str, int]:
         """Poll every collector once and enqueue any emitted envelopes."""
@@ -164,7 +273,13 @@ class AgentRunner:
             "disk_percent": disk,
             "queue_pending": pending,
             "queue_dropped": dropped,
-            "collectors": self._collector_capabilities(),
+            "collectors": {
+                **self._collector_capabilities(),
+                **({"yara": self.yara.status()} if self.yara.available else {}),
+            },
+            "integrity": self.integrity.check(),
+            "resources": self.governor.status(),
+            "policy_version": self.policy.version if self.policy else 0,
         }
 
     def heartbeat_once(self) -> dict[str, Any]:
@@ -420,11 +535,13 @@ class AgentRunner:
                 due = self._next_due.get(name)
                 if due is not None and now < due:
                     continue
+                if not self.governor.allows(name):
+                    continue
                 try:
                     interval = float(getattr(collector, "interval_seconds", default_interval))
                 except (TypeError, ValueError):
                     interval = default_interval
-                interval = max(0.1, interval)
+                interval = max(0.1, interval) * self.governor.interval_multiplier()
                 self._next_due[name] = now + interval
                 with self._collector_lock:
                     events = self._safe_poll(collector)
@@ -444,6 +561,7 @@ class AgentRunner:
             if not self.auth_failed:
                 self.sync_once()
                 self.response_once()
+            self.maintenance_once()
             self._stop.wait(interval)
 
     def _heartbeat_loop(self) -> None:

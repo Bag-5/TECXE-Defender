@@ -6,7 +6,6 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse, Response
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,13 +13,13 @@ from tecxe_api.api.deps import client_ip, get_db, require_permission
 from tecxe_api.core.errors import BadRequestError, NotFoundError
 from tecxe_api.db.base import utcnow
 from tecxe_api.models import (
+    SEVERITY_RANK,
     Alert,
     Incident,
     IncidentAlert,
     InvestigationNote,
     Report,
     User,
-    SEVERITY_RANK,
 )
 from tecxe_api.schemas.operations import (
     AiAnalysisOut,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ...config import AgentConfig
 from ..base import Collector
+from .eventlog import WindowsEventChannelCollector
 from .files import FileIntegrityCollector
 from .network import NetworkCollector
 from .processes import ProcessCollector
@@ -24,6 +25,7 @@ __all__ = [
     "ScheduledTasksCollector",
     "SecurityLogCollector",
     "ServicesCollector",
+    "WindowsEventChannelCollector",
     "collectors",
 ]
 
@@ -39,4 +41,5 @@ def collectors(config: AgentConfig) -> list[Collector]:
         ScheduledTasksCollector(config),
         SecurityLogCollector(config),
         LocalAccountsCollector(config),
+        WindowsEventChannelCollector(config),
     ]

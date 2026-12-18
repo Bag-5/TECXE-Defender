@@ -412,6 +412,7 @@ def test_level2_rejection_and_expiry(
     ).json()
     # Force expiry by moving the window into the past.
     from sqlalchemy import select
+
     from tecxe_api.models import ResponseAction
 
     with app.state.session_factory() as session:

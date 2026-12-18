@@ -1,0 +1,24 @@
+# Phase 32: native systemd unit for the built Next.js dashboard.
+[Unit]
+Description=TECXE-Defender dashboard
+After=network-online.target tecxe-api.service
+
+[Service]
+Type=simple
+User=tecxe
+Group=tecxe
+WorkingDirectory=/opt/tecxe/frontend
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/npm run start
+Restart=on-failure
+RestartSec=5
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

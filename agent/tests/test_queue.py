@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from tecxe_agent.queue import EventQueue, MAX_BACKOFF_SECONDS
+from tecxe_agent.queue import MAX_BACKOFF_SECONDS, EventQueue
 
 NOW = datetime.now(timezone.utc)
 

@@ -10,6 +10,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tecxe_api.core.logging import get_logger, request_id_var
+from tecxe_api.core.metrics import metrics
 
 logger = get_logger("tecxe.access")
 
@@ -59,7 +60,15 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, send_wrapper)
         finally:
-            duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            elapsed = time.perf_counter() - started
+            duration_ms = round(elapsed * 1000, 2)
+            final_status = status_code if response_started else 500
+            # Use the matched route template, not the raw path, to keep label cardinality bounded.
+            route = scope.get("route")
+            route_path = getattr(route, "path", None) or "unmatched"
+            method = scope.get("method", "")
+            metrics.inc("tecxe_http_requests_total", method=method, route=route_path, status=final_status)
+            metrics.observe("tecxe_http_request_duration_seconds", elapsed, method=method, route=route_path)
             client = scope.get("client")
             logger.info(
                 "request completed",

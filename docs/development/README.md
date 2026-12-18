@@ -6,6 +6,8 @@ The repository history contains the Phase 01-15 foundation. The local working tr
 
 The current automated checks use backend and agent test suites, frontend TypeScript/build checks, and offline Alembic SQL generation. Passing local checks do not establish production readiness, live Neon compatibility, a live OpenRouter call, or complete Windows service deployment.
 
+Phases 31-80 are planned in [ROADMAP.md](ROADMAP.md). Phases 31-36 (Track A) are implemented locally: GitHub Actions CI with ruff and secret scanning, native start/health/systemd deployment, a staging runbook, an in-process `/metrics` endpoint, a job queue stored in the database (`services/jobs.py`), and an optional database-backed rate limiter. None of them adds an always-on service. Phases 37-58 (agent hardening, detection engineering, threat intel, vulnerabilities, sandbox) are implemented in the backend and agent; see the status table in ROADMAP.md. The dashboard does not have pages for them yet, so use the API directly (`/docs` lists every endpoint).
+
 ## Components
 
 - `agent/`: Python endpoint agent. Shared lifecycle, event handling, local detection, SQLite outbox, response journaling, and HTTPS transport are separated from operating-system collectors. Windows and Linux adapters live under separate platform packages.

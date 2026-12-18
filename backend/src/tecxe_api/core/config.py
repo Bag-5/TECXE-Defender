@@ -70,6 +70,21 @@ class Settings(BaseSettings):
     # Phase 24-25 response policy defaults.
     response_approval_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
 
+    # Phase 34-36 operations. Defaults keep RAM use minimal on small hosts.
+    metrics_token: SecretStr | None = None  # /metrics is disabled unless set
+    rate_limit_backend: Literal["memory", "database"] = "memory"
+    job_worker_enabled: bool = False
+    job_worker_poll_seconds: float = Field(default=2.0, ge=0.2, le=60.0)
+
+    # Phases 37-58. External calls are all off by default.
+    heartbeat_gap_alert_minutes: int = Field(default=15, ge=2, le=10080)
+    agent_update_dir: str | None = None  # directory holding signed agent wheels
+    rule_self_approval: bool = False  # allow an admin to activate their own rule
+    vuln_scan_enabled: bool = False  # calls api.osv.dev
+    intel_feeds_enabled: bool = True  # only fetches feeds an admin configured
+    virustotal_api_key: SecretStr | None = None
+    geoip_db_path: str | None = None
+
     cors_origins: str = Field(default=",".join(DEFAULT_CORS_ORIGINS))
 
     @field_validator("app_env", mode="before")

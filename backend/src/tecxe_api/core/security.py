@@ -145,6 +145,15 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "response:approve",
             "policies:read",
             "policies:write",
+            "rules:read",
+            "rules:write",
+            "rules:approve",
+            "intel:read",
+            "intel:write",
+            "vulns:read",
+            "risk:read",
+            "sandbox:request",
+            "sandbox:approve",
         }
     ),
     "analyst": frozenset(
@@ -162,6 +171,13 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "response:read",
             "response:write",
             "policies:read",
+            "rules:read",
+            "rules:write",
+            "intel:read",
+            "intel:write",
+            "vulns:read",
+            "risk:read",
+            "sandbox:request",
         }
     ),
     "viewer": frozenset(
@@ -174,6 +190,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "reports:read",
             "response:read",
             "policies:read",
+            "rules:read",
+            "intel:read",
+            "vulns:read",
+            "risk:read",
         }
     ),
 }

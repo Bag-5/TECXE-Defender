@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 from typing import Any, Sequence
 
@@ -59,6 +58,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_queue = sub.add_parser("queue", help="Show outbox statistics and pending event summary.")
     _add_common(p_queue)
+
+    p_uninstall = sub.add_parser(
+        "uninstall", help="Check a server-issued uninstall token (Phase 37). Exit 0 only when allowed."
+    )
+    p_uninstall.add_argument("--token", required=True, help="Single-use token from the dashboard.")
+    _add_common(p_uninstall)
 
     return parser
 
@@ -200,6 +205,26 @@ def cmd_queue(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    """Ask the backend to consume an uninstall token. The installer removes the
+    service only when this exits 0, so local admins cannot silently remove the agent."""
+    from .transport import AgentTransport, TransportError
+
+    data_dir = resolve_data_dir(args.config_dir)
+    config = AgentConfig.load(data_dir)
+    if not config.is_enrolled:
+        print("Agent is not enrolled; nothing to protect.")
+        return 0
+    try:
+        with AgentTransport(config) as transport:
+            allowed = transport.verify_uninstall(args.token)
+    except TransportError as exc:
+        print(f"Cannot reach the server to verify the token: {exc}", file=sys.stderr)
+        return 2
+    print("Uninstall allowed." if allowed else "Uninstall token rejected.")
+    return 0 if allowed else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -208,6 +233,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "run": cmd_run,
         "status": cmd_status,
         "queue": cmd_queue,
+        "uninstall": cmd_uninstall,
     }
     handler = handlers[args.command]
     try:

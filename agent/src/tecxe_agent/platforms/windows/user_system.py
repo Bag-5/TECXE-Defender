@@ -17,7 +17,6 @@ import csv
 import io
 import locale
 import logging
-import os
 import re
 import subprocess
 import sys

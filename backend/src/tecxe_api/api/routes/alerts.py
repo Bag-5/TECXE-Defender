@@ -17,7 +17,6 @@ from tecxe_api.schemas.operations import (
     AlertOut,
     AlertUpdate,
     DetectionOut,
-    IncidentOut,
 )
 from tecxe_api.services import ai as ai_service
 from tecxe_api.services.audit import record_audit

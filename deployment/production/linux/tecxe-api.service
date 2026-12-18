@@ -1,0 +1,27 @@
+# Phase 32: native systemd unit for the backend API (no containers).
+# Install: see deployment/production/linux/install.sh
+[Unit]
+Description=TECXE-Defender API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tecxe
+Group=tecxe
+WorkingDirectory=/opt/tecxe/backend
+EnvironmentFile=/etc/tecxe/backend.env
+ExecStart=/opt/tecxe/backend/.venv/bin/uvicorn tecxe_api.main:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers
+Restart=on-failure
+RestartSec=5
+# Keep the footprint bounded on small hosts.
+MemoryMax=512M
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/log/tecxe
+
+[Install]
+WantedBy=multi-user.target

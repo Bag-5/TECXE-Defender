@@ -36,7 +36,7 @@ def test_rule_catalog_is_well_formed() -> None:
         assert rule.severity in ("informational", "low", "medium", "high", "critical")
         assert 0 <= rule.confidence <= 100
         assert rule.event_types
-        assert rule.condition.get("kind") in ("indicator", "threshold")
+        assert rule.condition.get("kind") in ("indicator", "threshold", "event_type", "sigma", "sequence")
 
 
 def test_ingesting_suspicious_process_creates_detections_alerts_and_incident(
@@ -146,10 +146,12 @@ def test_alert_filtering_and_status_workflow(
         },
     )
     alerts = client.get("/api/v1/alerts", headers=auth(analyst_token)).json()
-    assert len(alerts) == 2
+    # Two single-event alerts plus the Phase 48 "download then persistence" sequence alert.
+    assert len(alerts) == 3
+    assert {a["rule_id"] for a in alerts} >= {"TD-SEQ-002"}
     assert len(client.get("/api/v1/alerts?category=process", headers=auth(analyst_token)).json()) == 1
     assert len(client.get("/api/v1/alerts?severity=high", headers=auth(analyst_token)).json()) == 2
-    assert len(client.get("/api/v1/alerts?status=new", headers=auth(analyst_token)).json()) == 2
+    assert len(client.get("/api/v1/alerts?status=new", headers=auth(analyst_token)).json()) == 3
 
     alert_id = alerts[0]["id"]
     ack = client.patch(

@@ -17,6 +17,9 @@ ENROLL_PATH = "/api/v1/agent/enroll"
 HEARTBEAT_PATH = "/api/v1/agent/heartbeat"
 EVENTS_PATH = "/api/v1/agent/events"
 RESPONSE_ACTIONS_PATH = "/api/v1/agent/actions"
+POLICY_PATH = "/api/v1/agent/policy"
+UPDATE_MANIFEST_PATH = "/api/v1/agent/update"
+UNINSTALL_VERIFY_PATH = "/api/v1/agent/uninstall/verify"
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 READ_TIMEOUT_SECONDS = 15.0
@@ -242,3 +245,34 @@ class AgentTransport:
             json_body=payload,
             headers=headers,
         )
+
+    # ------------------------------------------------ Phases 37, 38, 44
+    def get_policy(self) -> dict[str, Any]:
+        return self._request("GET", POLICY_PATH, headers=self._auth_headers())
+
+    def get_update_manifest(self) -> dict[str, Any]:
+        data = self._request("GET", UPDATE_MANIFEST_PATH, headers=self._auth_headers())
+        return data.get("manifest") or {}
+
+    def download(self, url: str, max_bytes: int) -> bytes:
+        """Download an update package from the configured server only."""
+        if url.startswith(("http://", "https://")) and not url.startswith(self.config.server_url.rstrip("/") + "/"):
+            raise TransportError("update URL is not on the configured server", retryable=False)
+        try:
+            with self._client.stream("GET", url, headers=self._auth_headers()) as response:
+                if response.status_code != 200:
+                    raise TransportError(f"download failed (HTTP {response.status_code})", retryable=True)
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in response.iter_bytes():
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise TransportError("download too large", retryable=False)
+                    chunks.append(chunk)
+                return b"".join(chunks)
+        except httpx.HTTPError:
+            raise TransportError("network error", retryable=True) from None
+
+    def verify_uninstall(self, token: str) -> bool:
+        data = self._request("POST", UNINSTALL_VERIFY_PATH, json_body={"token": token}, headers=self._auth_headers())
+        return bool(data.get("allowed"))

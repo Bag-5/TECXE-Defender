@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tecxe_api.db.base import Base, JsonType, UtcDateTime, utcnow
@@ -85,6 +85,9 @@ class EndpointHealth(Base):
     queue_pending: Mapped[int | None] = mapped_column(Integer, nullable=True)
     queue_dropped: Mapped[int | None] = mapped_column(Integer, nullable=True)
     collectors: Mapped[dict] = mapped_column(JsonType, nullable=False, default=dict)
+    # Phases 37/43: self-protection and resource-governor state from the agent.
+    integrity: Mapped[dict] = mapped_column(JsonType, nullable=False, default=dict)
+    resources: Mapped[dict] = mapped_column(JsonType, nullable=False, default=dict)
 
 
 # Computed endpoint statuses exposed to the dashboard.

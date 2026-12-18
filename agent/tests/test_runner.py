@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from tecxe_agent.config import AgentConfig
 from tecxe_agent.platforms.base import Collector, build_event
 from tecxe_agent.queue import EventQueue

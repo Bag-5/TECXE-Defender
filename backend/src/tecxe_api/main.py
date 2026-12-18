@@ -14,8 +14,12 @@ from tecxe_api.core.config import Settings, get_settings
 from tecxe_api.core.errors import register_exception_handlers
 from tecxe_api.core.logging import configure_logging, get_logger
 from tecxe_api.core.middleware import RequestContextMiddleware
-from tecxe_api.core.rate_limit import SlidingWindowLimiter
+from tecxe_api.core.rate_limit import build_limiter
 from tecxe_api.db.session import build_engine, build_session_factory
+
+# Import job handler modules so their @jobs.register handlers exist in every process.
+from tecxe_api.services import agent_ops, intel, sandbox, vulns  # noqa: E402,F401,I001
+from tecxe_api.services.jobs import JobWorker
 
 logger = get_logger(__name__)
 
@@ -29,6 +33,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        worker: JobWorker | None = None
+        if settings.job_worker_enabled and session_factory is not None:
+            worker = JobWorker(session_factory, settings.job_worker_poll_seconds, settings)
+            worker.start()
         logger.info(
             "application startup",
             extra={"event": "app_startup"},
@@ -36,6 +44,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            if worker is not None:
+                worker.stop()
             if engine is not None:
                 engine.dispose()
             logger.info(
@@ -54,12 +64,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory
-    app.state.login_limiter = SlidingWindowLimiter(
-        settings.login_rate_limit_attempts, settings.login_rate_limit_window_seconds
+    rl = settings.rate_limit_backend
+    app.state.login_limiter = build_limiter(
+        rl,
+        session_factory,
+        "login",
+        settings.login_rate_limit_attempts,
+        settings.login_rate_limit_window_seconds,
     )
-    app.state.enroll_limiter = SlidingWindowLimiter(20, 60, max_keys=5_000)
-    app.state.agent_event_limiter = SlidingWindowLimiter(
-        settings.agent_event_rate_limit_per_minute, 60, max_keys=5_000
+    app.state.enroll_limiter = build_limiter(rl, session_factory, "enroll", 20, 60, max_keys=5_000)
+    app.state.agent_event_limiter = build_limiter(
+        rl,
+        session_factory,
+        "agent_events",
+        settings.agent_event_rate_limit_per_minute,
+        60,
+        max_keys=5_000,
     )
 
     app.add_middleware(RequestContextMiddleware)

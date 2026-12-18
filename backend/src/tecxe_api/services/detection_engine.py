@@ -7,10 +7,9 @@ All evaluation here is deterministic and independent of AI availability.
 from __future__ import annotations
 
 import hashlib
-import json
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -18,17 +17,70 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from tecxe_api.db.base import as_utc, utcnow
-from tecxe_api.detection.rules import RULES, Rule, condition_matches_event, indicators_from_payload
+from tecxe_api.detection.rules import (
+    RULES,
+    Rule,
+    _sigma_view,
+    condition_matches_event,
+    indicators_from_payload,
+    rule_from_dict,
+)
 from tecxe_api.models import (
+    SEVERITY_RANK,
     Alert,
     Detection,
+    DetectionRule,
     Endpoint,
     Event,
     EventRelationship,
     Incident,
     IncidentAlert,
-    SEVERITY_RANK,
+    Suppression,
 )
+
+# A loaded rule plus how it runs: "active" creates alerts, "shadow" only records detections.
+LoadedRule = tuple[Rule, str]
+
+
+def load_rules(db: Session) -> list[LoadedRule]:
+    """Phase 50: built-in rules, overridden or extended by rows in detection_rules."""
+    overrides = {row.id: row for row in db.scalars(select(DetectionRule)).all()}
+    loaded: list[LoadedRule] = []
+    for rule in RULES:
+        row = overrides.pop(rule.id, None)
+        status = row.status if row is not None else "active"
+        if status in ("active", "shadow"):
+            loaded.append((rule, status))
+    for row in overrides.values():
+        if row.status not in ("active", "shadow") or not row.definition:
+            continue
+        try:
+            loaded.append((rule_from_dict({**row.definition, "id": row.id}), row.status))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return loaded
+
+
+def _payload(event: Event) -> dict:
+    return event.payload if isinstance(event.payload, dict) else {}
+
+
+def find_suppression(db: Session, rule: Rule, endpoint_id: uuid.UUID, payload: dict) -> Suppression | None:
+    """Phase 52: first unexpired suppression whose scope and field match this detection."""
+    now = utcnow()
+    candidates = db.scalars(
+        select(Suppression).where(
+            (Suppression.rule_id.is_(None)) | (Suppression.rule_id == rule.id),
+            (Suppression.endpoint_id.is_(None)) | (Suppression.endpoint_id == endpoint_id),
+        )
+    ).all()
+    for sup in candidates:
+        if sup.expires_at is not None and as_utc(sup.expires_at) <= now:
+            continue
+        match = sup.match or {}
+        if all(str(payload.get(k, "")).lower() == str(v).lower() for k, v in match.items()):
+            return sup
+    return None
 
 
 @dataclass
@@ -52,21 +104,81 @@ def _extract_group(event: Event, payload: dict, group_by: str):
     return str(value).strip().lower() if value not in (None, "") else None
 
 
-def _evaluate_indicator_rules(event: Event) -> list[tuple[Rule, list[Event]]]:
+PURE_KINDS = ("indicator", "sigma", "event_type")
+
+
+def _evaluate_indicator_rules(event: Event, rules: list[Rule]) -> list[tuple[Rule, list[Event]]]:
     outcomes: list[tuple[Rule, list[Event]]] = []
-    payload = event.payload if isinstance(event.payload, dict) else {}
-    for rule in RULES:
-        if rule.condition.get("kind") != "indicator":
+    payload = _payload(event)
+    for rule in rules:
+        if rule.condition.get("kind") not in PURE_KINDS:
             continue
         if condition_matches_event(rule, event.event_type, payload):
             outcomes.append((rule, [event]))
     return outcomes
 
 
-def _evaluate_threshold_rules(db: Session, event: Event) -> list[tuple[Rule, list[Event]]]:
+def _step_matches(step: dict, event: Event) -> bool:
+    expected = str(step.get("event_type") or "*")
+    if expected != "*" and event.event_type != expected:
+        return False
+    where = step.get("where")
+    if where:
+        from tecxe_api.detection.sigma import SigmaError, _match_map
+
+        try:
+            return _match_map(where, _sigma_view(_payload(event)))
+        except SigmaError:
+            return False
+    return True
+
+
+def _evaluate_sequence_rules(db: Session, event: Event, rules: list[Rule]) -> list[tuple[Rule, list[Event]]]:
+    """Phase 48: ordered multi-step rules, per endpoint or across all endpoints by group key."""
+    outcomes: list[tuple[Rule, list[Event]]] = []
+    for rule in rules:
+        cond = rule.condition
+        if cond.get("kind") != "sequence" or event.event_type not in rule.event_types:
+            continue
+        steps = list(cond.get("steps") or [])
+        if len(steps) < 2 or not _step_matches(steps[-1], event):
+            continue
+        group_by = cond.get("group_by")
+        group_value = _extract_group(event, _payload(event), str(group_by)) if group_by else None
+        if group_by and group_value is None:
+            continue
+        event_time = as_utc(event.occurred_at)
+        since = event_time - timedelta(seconds=int(cond.get("window_seconds", 900)))
+        earlier_types = {str(st.get("event_type")) for st in steps[:-1]}
+        query = select(Event).where(Event.occurred_at >= since, Event.occurred_at <= event_time, Event.id != event.id)
+        if "*" not in earlier_types:
+            query = query.where(Event.event_type.in_(earlier_types))
+        if cond.get("scope", "endpoint") != "global":
+            query = query.where(Event.endpoint_id == event.endpoint_id)
+        history = db.scalars(query.order_by(Event.occurred_at.asc()).limit(2000)).all()
+        if group_by:
+            history = [h for h in history if _extract_group(h, _payload(h), str(group_by)) == group_value]
+        matched: list[Event] = []
+        idx = 0
+        for step in steps[:-1]:
+            need = max(1, int(step.get("min_count", 1)))
+            hits: list[Event] = []
+            while idx < len(history) and len(hits) < need:
+                if _step_matches(step, history[idx]):
+                    hits.append(history[idx])
+                idx += 1
+            if len(hits) < need:
+                break
+            matched.extend(hits)
+        else:
+            outcomes.append((rule, [event, *matched][:20]))
+    return outcomes
+
+
+def _evaluate_threshold_rules(db: Session, event: Event, rules: list[Rule]) -> list[tuple[Rule, list[Event]]]:
     outcomes: list[tuple[Rule, list[Event]]] = []
     payload = event.payload if isinstance(event.payload, dict) else {}
-    for rule in RULES:
+    for rule in rules:
         condition = rule.condition
         if condition.get("kind") != "threshold":
             continue
@@ -103,6 +215,10 @@ def _evaluate_threshold_rules(db: Session, event: Event) -> list[tuple[Rule, lis
 
 def _fingerprint(rule: Rule, endpoint_id: uuid.UUID, events: list[Event], group_value: str | None) -> str:
     condition = rule.condition
+    if condition.get("kind") == "sequence":
+        # One alert per triggering event; the history it matched is evidence only.
+        raw = f"{endpoint_id}:{rule.id}:{events[0].id if events else ''}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
     if condition.get("kind") == "threshold":
         latest = as_utc(events[0].occurred_at) if events else utcnow()
         bucket = _bucket_start(latest, int(condition.get("window_seconds", 300)))
@@ -178,9 +294,16 @@ def evaluate_events(db: Session, endpoint: Endpoint, events: list[Event]) -> lis
         return []
     now = utcnow()
     outcomes: list[DetectionOutcome] = []
+    loaded = load_rules(db)
+    modes = {rule.id: mode for rule, mode in loaded}
+    rules = [rule for rule, _ in loaded]
 
     for event in events:
-        candidates = _evaluate_indicator_rules(event) + _evaluate_threshold_rules(db, event)
+        candidates = (
+            _evaluate_indicator_rules(event, rules)
+            + _evaluate_threshold_rules(db, event, rules)
+            + _evaluate_sequence_rules(db, event, rules)
+        )
         for rule, matched_events in candidates:
             payload = event.payload if isinstance(event.payload, dict) else {}
             condition = rule.condition
@@ -206,7 +329,11 @@ def evaluate_events(db: Session, endpoint: Endpoint, events: list[Event]) -> lis
                 "indicators": sorted(indicators_from_payload(payload)),
                 "group_value": group_value,
                 "count": len(matched_events),
+                "mode": modes.get(rule.id, "active"),
             }
+            suppression = find_suppression(db, rule, endpoint.id, payload)
+            if suppression is not None:
+                detection_evidence["suppressed_by"] = str(suppression.id)
             event_ids = [str(e.id) for e in matched_events[:20]]
             inserted = _insert_ignore(
                 db,
@@ -232,6 +359,20 @@ def evaluate_events(db: Session, endpoint: Endpoint, events: list[Event]) -> lis
                 ],
                 ["endpoint_id", "rule_id", "fingerprint"],
             )
+            if inserted and (suppression is not None or modes.get(rule.id) == "shadow"):
+                if suppression is not None:
+                    suppression.hit_count = (suppression.hit_count or 0) + 1
+                outcomes.append(
+                    DetectionOutcome(
+                        rule_id=rule.id,
+                        fingerprint=fingerprint,
+                        alert_created=False,
+                        alert_id=None,
+                        incident_id=None,
+                        severity=rule.severity,
+                    )
+                )
+                continue
             if inserted == 0:
                 outcomes.append(
                     DetectionOutcome(
@@ -404,7 +545,10 @@ def correlate_events(db: Session, endpoint_id: uuid.UUID, new_events: list[Event
 def process_ingested_events(
     db: Session, endpoint: Endpoint, events: list[Event]
 ) -> tuple[list[DetectionOutcome], int]:
-    """Single entry point called after event persistence: correlate then detect."""
+    """Single entry point called after event persistence: annotate, correlate, then detect."""
+    from tecxe_api.services.annotate import annotate_events
+
+    annotate_events(db, endpoint, events)
     relationships = correlate_events(db, endpoint.id, events)
     outcomes = evaluate_events(db, endpoint, events)
     return outcomes, relationships

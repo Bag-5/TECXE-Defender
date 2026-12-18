@@ -18,13 +18,28 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from tecxe_api.api.deps import client_ip, get_agent_endpoint, get_db
-from tecxe_api.core.config import Settings
-from tecxe_api.core.errors import BadRequestError, ConflictError, RateLimitedError, UnauthorizedError
+from tecxe_api.core.errors import (
+    BadRequestError,
+    ConflictError,
+    RateLimitedError,
+    UnauthorizedError,
+)
 from tecxe_api.core.logging import get_logger
 from tecxe_api.core.security import generate_agent_secret, hash_secret
 from tecxe_api.db.base import as_utc, utcnow
-from tecxe_api.models import AgentCredential, Endpoint, EndpointHealth, EnrollmentToken, Event, ResponseAction, ResponsePolicy
+from tecxe_api.models import (
+    AgentCredential,
+    Endpoint,
+    EndpointHealth,
+    EnrollmentToken,
+    Event,
+    ResponseAction,
+    ResponsePolicy,
+)
 from tecxe_api.schemas.agent import (
+    AgentResponseActionOut,
+    AgentResponseActionsOut,
+    AgentResponseResultIn,
     EnrollRequest,
     EnrollResponse,
     EventBatchRequest,
@@ -33,13 +48,15 @@ from tecxe_api.schemas.agent import (
     EventResultItem,
     HeartbeatRequest,
     HeartbeatResponse,
-    AgentResponseActionOut,
-    AgentResponseActionsOut,
-    AgentResponseResultIn,
 )
+from tecxe_api.services import agent_ops
 from tecxe_api.services.audit import record_audit
 from tecxe_api.services.detection_engine import process_ingested_events
-from tecxe_api.services.response import ACTION_DISPATCH_LEASE_SECONDS, EXECUTABLE_ACTION_TYPES, MAX_EXECUTION_ATTEMPTS
+from tecxe_api.services.response import (
+    ACTION_DISPATCH_LEASE_SECONDS,
+    EXECUTABLE_ACTION_TYPES,
+    MAX_EXECUTION_ATTEMPTS,
+)
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
@@ -51,7 +68,6 @@ def enroll(
     request: Request,
     db: Session = Depends(get_db),
 ) -> EnrollResponse:
-    settings: Settings = request.app.state.settings
     ip = client_ip(request)
     limiter = request.app.state.enroll_limiter
     if not limiter.allow(ip or "unknown"):
@@ -142,6 +158,8 @@ def heartbeat(
             queue_pending=payload.queue_pending,
             queue_dropped=payload.queue_dropped,
             collectors=payload.collectors,
+            integrity=payload.integrity,
+            resources=payload.resources,
         )
     )
 
@@ -155,7 +173,8 @@ def heartbeat(
         credential.last_used_at = now
 
     db.commit()
-    return HeartbeatResponse(server_time=now)
+    agent_ops.check_integrity(db, endpoint, payload.integrity)
+    return HeartbeatResponse(server_time=now, policy_version=agent_ops.get_policy(db).version)
 
 
 @router.get("/actions", response_model=AgentResponseActionsOut)
@@ -348,7 +367,6 @@ def ingest_events(
     endpoint: Endpoint = Depends(get_agent_endpoint),
     db: Session = Depends(get_db),
 ) -> EventBatchResponse:
-    settings: Settings = request.app.state.settings
     limiter = request.app.state.agent_event_limiter
     if not limiter.allow(str(endpoint.id)):
         raise RateLimitedError("Event ingestion rate limit exceeded.")
@@ -472,3 +490,66 @@ def ingest_events(
     return EventBatchResponse(
         results=results, accepted=accepted, duplicate=duplicate, rejected=rejected
     )
+
+
+# --------------------------------------------------------------- Phases 37, 38, 44
+@router.get("/policy")
+def agent_policy(
+    endpoint: Endpoint = Depends(get_agent_endpoint),
+    db: Session = Depends(get_db),
+) -> dict:
+    return agent_ops.agent_policy_document(db)
+
+
+@router.get("/update")
+def agent_update_manifest(
+    endpoint: Endpoint = Depends(get_agent_endpoint),
+    db: Session = Depends(get_db),
+) -> dict:
+    row = agent_ops.active_manifest(db)
+    return {"manifest": row.manifest if row is not None else None}
+
+
+@router.get("/update/package")
+def agent_update_package(
+    request: Request,
+    endpoint: Endpoint = Depends(get_agent_endpoint),
+    db: Session = Depends(get_db),
+):
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    from tecxe_api.core.errors import NotFoundError
+
+    row = agent_ops.active_manifest(db)
+    base = request.app.state.settings.agent_update_dir
+    if row is None or not base or not row.package_path:
+        raise NotFoundError("No agent update package is published.")
+    root = Path(base).resolve()
+    path = (root / row.package_path).resolve()
+    if root not in path.parents or not path.is_file():
+        raise NotFoundError("No agent update package is published.")
+    return FileResponse(path, media_type="application/octet-stream", filename=path.name)
+
+
+@router.post("/uninstall/verify")
+def agent_uninstall_verify(
+    body: dict,
+    request: Request,
+    endpoint: Endpoint = Depends(get_agent_endpoint),
+    db: Session = Depends(get_db),
+) -> dict:
+    token = str(body.get("token") or "")[:200]
+    allowed = bool(token) and agent_ops.consume_uninstall_token(db, endpoint, token)
+    record_audit(
+        db,
+        actor_type="agent",
+        actor_id=str(endpoint.id),
+        action="agent.uninstall_verified" if allowed else "agent.uninstall_denied",
+        target_type="endpoint",
+        target_id=str(endpoint.id),
+        ip_address=client_ip(request),
+    )
+    db.commit()
+    return {"allowed": allowed}
