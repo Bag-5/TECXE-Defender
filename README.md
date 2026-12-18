@@ -6,9 +6,9 @@
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Status](https://img.shields.io/badge/Phases%2001--15-Completed-2EA043)](docs/development/README.md)
+[![Status](https://img.shields.io/badge/Phases%2001--30-Implemented-2EA043)](docs/development/README.md)
 
 Detect. Investigate. Respond. Protect.
 
@@ -58,8 +58,8 @@ flowchart TD
     end
 
     DB --> DASH["Next.js SOC Dashboard"]
-    DB -.->|"later phases"| AI["Optional AI Investigation"]
-    DB -.->|"later phases"| RESP["Response Engine<br/>approval-gated"]
+    DB -.->|"optional, advisory"| AI["AI Investigation"]
+    DB -.->|"Phases 24–25: approval records only"| RESP["Response Policy & Approval"]
 ```
 
 ```text
@@ -97,7 +97,7 @@ Key system boundaries and decisions live in [`docs/architecture/overview.md`](do
 | Endpoint Agent | Python, `psutil`, `httpx`, SQLite outbox, Windows DPAPI credential protection |
 | Dashboard | Next.js (App Router), TypeScript, hand-written CSS |
 | Testing | pytest, FastAPI TestClient, `httpx.MockTransport` |
-| AI (later phase) | OpenRouter — optional, evidence-grounded, never authoritative |
+| AI investigation | OpenRouter — optional, evidence-grounded, never authoritative |
 | Deployment (later phase) | Vercel (frontend), persistent Python hosting (backend) |
 
 Dependencies are added only when a phase requires them.
@@ -288,10 +288,10 @@ Development follows a 30-phase delivery plan.
 |---|---|---|---|
 | **1 — Foundation** | 01–05 | Architecture, repo setup, backend foundation, database foundation, frontend foundation | Complete |
 | **2 — Identity & Endpoint Communication** | 06–10 | Authentication & RBAC, endpoint data model, Windows agent foundation, secure enrollment, authenticated sync | Complete |
-| **3 — Monitoring & Detection** | 11–17 | Local event queue, process/file/network/user & system monitoring, detection rules, alert management | Phases 11–15 complete; 16–17 next |
-| **4 — Investigation & Intelligence** | 18–23 | Incident management, AI integration, alert intelligence, correlation, timelines, reports | Planned |
-| **5 — Controlled Incident Response** | 24–27 | Response engine, approvals & policy, initial response actions, verification | Planned |
-| **6 — Expansion & Product Readiness** | 28–30 | Linux agent, multi-endpoint operations, hardening & release | Planned |
+| **3 — Monitoring & Detection** | 11–17 | Local event queue, process/file/network/user & system monitoring, detection rules, alert management | Implemented; deterministic detection and alert tests pass |
+| **4 — Investigation & Intelligence** | 18–23 | Incident management, AI integration, alert intelligence, correlation, timelines, reports | Implemented; provider behavior tested with mocked responses; live provider not verified |
+| **5 - Controlled Incident Response** | 24-27 | Response engine, approvals & policy, constrained endpoint actions, verification | Implemented: fixed allowlist, leases, local verification, bounded result reporting |
+| **6 - Expansion & Product Readiness** | 28-30 | Linux agent, multi-endpoint operations, hardening & release | Implemented locally: Linux adapter, bounded operations, release checks and documentation |
 
 ---
 
@@ -332,7 +332,10 @@ npm run build
 - The Windows Security event log collector requires an elevated agent; otherwise it degrades to `unavailable` and reports that in heartbeat capabilities.
 - Dashboard access tokens are held in browser `localStorage` until httpOnly session cookies are introduced.
 - Login and ingestion rate limiting is in-process; a shared store is required before horizontal scaling.
-- Detection rules engine, alert management, incidents, AI investigation, and response actions are intentionally not present yet — they belong to Phases 16–27 and are never faked.
+- Response execution is limited to the typed `terminate_process` and `quarantine_file` actions. Both require administrator approval, short-lived dispatch leases, endpoint-side target verification, bounded retries, and an auditable result. Arbitrary commands and unsupported action types are rejected.
+- OpenRouter integration is optional and its request/error behavior is covered with mocked provider responses; a live provider call has not been verified.
+- PostgreSQL migrations were rendered in Alembic offline mode. No live Neon database migration or hosted integration was run during this implementation.
+- The current tree has local uncommitted changes from the Phase 16-30 implementation; it has not been pushed or deployed.
 
 ---
 

@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT
 );
+CREATE TABLE IF NOT EXISTS response_action_results (
+    action_id TEXT PRIMARY KEY,
+    result_id TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -301,6 +308,37 @@ class EventQueue:
             return int(row[0]) if row else 0
         except (TypeError, ValueError):
             return 0
+
+    def get_response_action_result(self, action_id: str) -> dict[str, Any] | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT result_id, status, result_json FROM response_action_results WHERE action_id = ?",
+                (str(action_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            result = json.loads(row[2])
+        except (ValueError, TypeError):
+            return None
+        return {"result_id": row[0], "status": row[1], "result": result}
+
+    def store_response_action_result(
+        self, action_id: str, result_id: str, status: str, result: dict[str, Any]
+    ) -> dict[str, Any]:
+        encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"), default=str)
+        if len(encoded.encode("utf-8")) > 8192:
+            raise ValueError("response result exceeds 8 KiB")
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO response_action_results"
+                " (action_id, result_id, status, result_json, created_at) VALUES (?, ?, ?, ?, ?)",
+                (str(action_id), str(result_id), str(status), encoded, _utc_now().isoformat()),
+            )
+        saved = self.get_response_action_result(action_id)
+        if saved is None:
+            raise RuntimeError("response result could not be persisted")
+        return saved
 
     def pending_count(self) -> int:
         with self._lock, self._connect() as conn:

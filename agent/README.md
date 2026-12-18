@@ -40,8 +40,9 @@ platforms/windows/*  --(normalized envelopes)-->  EventQueue (SQLite outbox)
 | `cli.py` / `__main__.py` | `tecxe-agent` CLI and `python -m tecxe_agent` entry point |
 
 Shared lifecycle, queue, transport, and detection code is OS-independent; only
-`platforms/windows` touches Windows APIs. Linux collectors are intentionally
-not implemented (Phase 28) and no fake Linux collectors are provided.
+`platforms/windows` touches Windows APIs. Linux collection is a separate
+adapter under `platforms/linux` using psutil and bounded filesystem APIs; it
+emits the same normalized envelopes and never imports Windows code.
 
 ## Install and run
 
@@ -220,7 +221,7 @@ Sync behaviour (`AgentRunner.sync_once`):
 ## Known limitations
 
 - **Polling-based**: events are observed at poll boundaries; short-lived processes or files created and removed between polls may be missed. There is no ETW/kernel driver/minifilter yet.
-- **Windows-only collectors**: Linux support arrives in Phase 28; on non-Windows the runner has no collectors and Windows-only collectors report `unavailable`.
+- **Platform collectors**: Windows and Linux adapters are selected by the runner; unsupported OS-specific collectors report `unavailable` rather than fabricating telemetry.
 - **Security event log requires administrator**: without elevation `wevtutil` access is denied and the `security_log` collector reports `unavailable` and is skipped (the agent keeps running).
 - **Scheduled tasks**: `schtasks /Query /FO CSV /V` can take up to the 15 s timeout on machines with many tasks; it runs on the system interval. CSV column names are localized, so non-English Windows may yield empty schedule/status fields or fewer parsed fields (task name and command are still parsed where present).
 - **Each poll is baseline-first**: restarting the agent re-baselines, so changes that happen while the agent is stopped are not emitted (the new state becomes the baseline).

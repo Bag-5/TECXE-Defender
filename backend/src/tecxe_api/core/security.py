@@ -132,10 +132,50 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "endpoints:write",
             "events:read",
             "audit:read",
+            "detections:read",
+            "alerts:read",
+            "alerts:write",
+            "incidents:read",
+            "incidents:write",
+            "reports:read",
+            "reports:write",
+            "ai:use",
+            "response:read",
+            "response:write",
+            "response:approve",
+            "policies:read",
+            "policies:write",
         }
     ),
-    "analyst": frozenset({"endpoints:read", "events:read"}),
-    "viewer": frozenset({"endpoints:read", "events:read"}),
+    "analyst": frozenset(
+        {
+            "endpoints:read",
+            "events:read",
+            "detections:read",
+            "alerts:read",
+            "alerts:write",
+            "incidents:read",
+            "incidents:write",
+            "reports:read",
+            "reports:write",
+            "ai:use",
+            "response:read",
+            "response:write",
+            "policies:read",
+        }
+    ),
+    "viewer": frozenset(
+        {
+            "endpoints:read",
+            "events:read",
+            "detections:read",
+            "alerts:read",
+            "incidents:read",
+            "reports:read",
+            "response:read",
+            "policies:read",
+        }
+    ),
 }
 
 

@@ -120,3 +120,31 @@ class EventBatchResponse(BaseModel):
     accepted: int
     duplicate: int
     rejected: int
+
+
+class AgentResponseActionOut(BaseModel):
+    id: uuid.UUID
+    action_type: Literal["terminate_process", "quarantine_file"]
+    parameters: dict
+    execution_expires_at: datetime
+    dispatch_expires_at: datetime
+
+
+class AgentResponseActionsOut(BaseModel):
+    actions: list[AgentResponseActionOut]
+    server_time: datetime
+
+
+class AgentResponseResultIn(BaseModel):
+    result_id: uuid.UUID
+    status: Literal["succeeded", "failed", "verification_failed"]
+    result: dict = Field(default_factory=dict)
+
+    @field_validator("result")
+    @classmethod
+    def _bound_result(cls, value: dict) -> dict:
+        import json
+
+        if len(json.dumps(value, default=str).encode("utf-8")) > 8192:
+            raise ValueError("result exceeds 8 KiB")
+        return value

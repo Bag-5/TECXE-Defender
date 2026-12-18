@@ -16,6 +16,7 @@ log = logging.getLogger("tecxe_agent.transport")
 ENROLL_PATH = "/api/v1/agent/enroll"
 HEARTBEAT_PATH = "/api/v1/agent/heartbeat"
 EVENTS_PATH = "/api/v1/agent/events"
+RESPONSE_ACTIONS_PATH = "/api/v1/agent/actions"
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 READ_TIMEOUT_SECONDS = 15.0
@@ -127,13 +128,11 @@ class AgentTransport:
         method: str,
         path: str,
         *,
-        json_body: dict[str, Any],
+        json_body: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         try:
-            response = self._client.request(
-                method, path, json=json_body, headers=headers or {}
-            )
+            response = self._client.request(method, path, json=json_body, headers=headers or {})
         except httpx.TimeoutException:
             raise TransportError("request timed out", retryable=True) from None
         except httpx.HTTPError:
@@ -221,3 +220,25 @@ class AgentTransport:
         data.setdefault("duplicate", 0)
         data.setdefault("rejected", 0)
         return data
+
+    def get_response_actions(self, limit: int = 10) -> dict[str, Any]:
+        if not 1 <= int(limit) <= 25:
+            raise ValueError("response action limit must be between 1 and 25")
+        headers = self._auth_headers()
+        data = self._request(
+            "GET",
+            f"{RESPONSE_ACTIONS_PATH}?limit={int(limit)}",
+            headers=headers,
+        )
+        if not isinstance(data.get("actions"), list):
+            data["actions"] = []
+        return data
+
+    def send_response_action_result(self, action_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        headers = self._auth_headers()
+        return self._request(
+            "POST",
+            f"{RESPONSE_ACTIONS_PATH}/{action_id}/result",
+            json_body=payload,
+            headers=headers,
+        )

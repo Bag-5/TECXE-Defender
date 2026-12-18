@@ -33,6 +33,7 @@ def settings() -> Settings:
         database_url="sqlite://",
         access_token_expire_minutes=30,
         login_rate_limit_attempts=100,
+        openrouter_api_key=None,
     )
 
 

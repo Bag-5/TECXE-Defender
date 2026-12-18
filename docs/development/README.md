@@ -1,27 +1,33 @@
-# TECXE-Defender development setup
+# Development guide
 
-## Scope
+## Current status
 
-This repository is a modular monorepo. Phase 02 establishes its layout and development conventions. Phase 03 adds the running FastAPI backend foundation (`backend/`, see `backend/README.md` for run/test commands). The agent, frontend, database schema, and deployment stack are not implemented yet; those are introduced in their assigned phases.
+The repository history contains the Phase 01-15 foundation. The local working tree contains implementation work for Phases 16-30: deterministic detections, investigations, optional AI analysis, controlled response execution, Linux collection, and release hardening. Preserve the existing local changes when continuing work. The tree remains uncommitted and undeployed.
+
+The current automated checks use backend and agent test suites, frontend TypeScript/build checks, and offline Alembic SQL generation. Passing local checks do not establish production readiness, live Neon compatibility, a live OpenRouter call, or complete Windows service deployment.
 
 ## Components
 
-- `agent/`: endpoint agent. Shared lifecycle, event handling, local detection, SQLite outbox, and HTTPS transport belong in shared modules. Operating-system collection belongs in `platforms/windows` or, later, `platforms/linux`.
-- `backend/`: FastAPI service and PostgreSQL persistence. The backend is the only component that connects to PostgreSQL/Neon.
-- `frontend/`: Next.js operator dashboard. It communicates with backend APIs; it never connects directly to PostgreSQL or Neon.
-- `contracts/`: versioned event, enrollment, and synchronization schemas. These are wire contracts, not shared database models.
-- `docs/`: architecture, decisions, threat model, development, API, and operations documentation.
+- `agent/`: Python endpoint agent. Shared lifecycle, event handling, local detection, SQLite outbox, response journaling, and HTTPS transport are separated from operating-system collectors. Windows and Linux adapters live under separate platform packages.
+- `backend/`: FastAPI modular monolith. It owns authentication, authorization, database access/migrations, ingestion, detection, alerts, incidents, audit, investigation, and response approval records.
+- `frontend/`: Next.js operator dashboard. It communicates with backend APIs and never connects directly to PostgreSQL/Neon.
+- `contracts/`: versioned event, enrollment, and synchronization schemas. These are wire contracts, not database models.
+- `docs/`: architecture, decisions, development, API, threat model, and operations documentation.
 
-## Local configuration and secrets
+## Local development
 
-Copy `.env.example` to `.env` for local backend development when the backend is introduced. Keep `.env` untracked. Use a Neon connection string only in the backend environment; enable TLS and use the least-privileged database role available. Never put credentials in frontend variables prefixed with `NEXT_PUBLIC_`, agent configuration checked into Git, logs, or test fixtures. Do not use production credentials or real endpoint telemetry in development.
+Install each Python component in its own virtual environment using its `pyproject.toml` development extra. Install frontend dependencies from `frontend/package-lock.json` using `npm ci`. Copy `.env.example` to `.env` only for local development and provide values locally; `.env` is ignored by Git.
 
-The agent will use its own protected device credential store; it must not read the backend's database or administrator secrets. Local agent data belongs in an operating-system-appropriate data directory, not in the source tree.
+Configure `DATABASE_URL` only for the backend. Neon is a PostgreSQL host, not the app's auth layer: the backend alone holds the connection string and uses SQLAlchemy/Alembic. Do not put database credentials in `NEXT_PUBLIC_*`, agent configuration, source, logs, or fixtures. Tests must use isolated databases and synthetic endpoint data.
 
-## Development order
+## Safety and phase boundaries
 
-Follow the 30-phase sequence in the root README. Phase 03 establishes the backend foundation (`backend/`, complete), Phase 04 adds PostgreSQL/SQLAlchemy/Alembic, Phase 05 establishes the frontend, and Phases 08–11 build the agent foundation and reliable communication. Directories not yet covered by a completed phase are placeholders, not implemented product functionality.
-
-## Neon and database access
-
-Neon is a PostgreSQL hosting option, not an application authentication layer. The FastAPI backend owns the database connection, migrations, authorization checks, and data access. The endpoint agent and browser must never receive a Neon connection string. Use Alembic migrations and separate development and production databases/roles when provisioning them.
+- Detection remains deterministic and usable without an AI provider.
+- OpenRouter calls are optional, evidence-limited, and advisory. Provider behavior is tested with mocks; live provider access is not assumed.
+- Phase 26 adds a separate constrained executor. It accepts only terminate-process and hash-verified quarantine actions, rechecks identity on the endpoint, leases actions for bounded time, journals results locally, and reports only bounded, whitelisted result fields.
+- Phase 27 covers execution verification and retry handling: expiry, dispatch leases, idempotent result IDs, retry limits, and audit records.
+- Phase 28 provides Linux process, network, and file collectors through the shared normalized event contract. Linux-specific code does not enter the Windows adapter.
+- Phase 29 keeps multi-endpoint operations bounded through per-endpoint credentials, endpoint-scoped action leases, request limits, and dashboard filtering. Shared workers and distributed rate limiting remain deployment concerns.
+- Phase 30 records release hardening requirements: migration review, type/test/build gates, secret checks, signed packaging and deployment validation. Production publication is not implied by local checks.
+- Do not apply Alembic migrations to a hosted database until the target environment and backup/recovery expectations are confirmed. Offline SQL generation is safe for migration review.
+- Do not commit or stage existing local changes wholesale. Inspect the file-level diff and stage only intended changes when preparing a commit.

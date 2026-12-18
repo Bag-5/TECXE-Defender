@@ -53,6 +53,23 @@ class Settings(BaseSettings):
     endpoint_offline_after_seconds: int = Field(default=90, ge=10, le=3600)
     agent_event_rate_limit_per_minute: int = Field(default=120, ge=1, le=10000)
 
+    # Phase 19-20 OpenRouter integration. AI is optional; detection never depends on it.
+    openrouter_api_key: SecretStr | None = None
+    openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1", max_length=500)
+    openrouter_primary_model: str = Field(
+        default="nvidia/nemotron-3.5-super-vl:free", max_length=200
+    )
+    openrouter_fallback_model: str = Field(
+        default="nvidia/nemotron-3.5-lightning:free", max_length=200
+    )
+    openrouter_timeout_seconds: float = Field(default=45.0, ge=5.0, le=180.0)
+    openrouter_max_tokens: int = Field(default=1400, ge=128, le=8192)
+    openrouter_app_title: str = Field(default="TECXE-Defender", max_length=100)
+    openrouter_app_url: str = Field(default="https://tecxe-defender.local", max_length=300)
+
+    # Phase 24-25 response policy defaults.
+    response_approval_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
+
     cors_origins: str = Field(default=",".join(DEFAULT_CORS_ORIGINS))
 
     @field_validator("app_env", mode="before")
@@ -64,6 +81,13 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_log_level(cls, value: object) -> object:
         return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("openrouter_api_key", mode="before")
+    @classmethod
+    def _normalize_openrouter_key(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -98,6 +122,18 @@ class Settings(BaseSettings):
             if self.app_secret_key is not None
             else "insecure-development-only-key"
         )
+
+    @property
+    def openrouter_enabled(self) -> bool:
+        return bool(self.openrouter_key)
+
+    @property
+    def openrouter_key(self) -> str | None:
+        key = self.openrouter_api_key
+        if key is None:
+            return None
+        value = key.get_secret_value() if hasattr(key, "get_secret_value") else str(key)
+        return value.strip() or None
 
     @property
     def sqlalchemy_database_url(self) -> str | None:

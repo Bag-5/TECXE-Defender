@@ -28,14 +28,14 @@ frontend/
         endpoints/page.tsx     Searchable/filterable endpoint table
         endpoints/[id]/page.tsx Endpoint detail: health, events, admin actions
         events/page.tsx        Event stream with category filter (auto-refresh)
-        alerts/page.tsx        Placeholder (Phase 17)
-        incidents/page.tsx     Placeholder (Phase 18)
-        response/page.tsx      Placeholder (Phase 24+)
+        alerts/page.tsx        Alert review, filters, status and optional analysis (Phase 17+)
+        incidents/page.tsx     Incident workflow, notes, timeline and reports (Phase 18+)
+        response/page.tsx      Typed action records, policies and approval workflow (Phases 24–25)
         settings/page.tsx      Profile, admin sections, system readiness
     components/
       AppShell.tsx             Sidebar navigation + topbar + logout
       EventsTable.tsx          Shared events table and category badges
-      ModulePlaceholder.tsx    Empty-state used by not-yet-implemented modules
+      ModulePlaceholder.tsx    Reusable empty-state for future modules
       ui.tsx                   Card, StatCard, badges, banners, table, etc.
       settings/
         UsersSection.tsx        Admin: list/create/patch users
@@ -99,10 +99,12 @@ The access token is stored in `localStorage`, which is readable by any script ru
 ## Roles
 
 - `admin`: full access, including Users, Enrollment tokens, Audit logs, creating enrollment tokens and revoking endpoints.
-- `analyst` / `viewer`: read-only views. Administrator sections in Settings and the administrative cards on the endpoint detail page are hidden, and a note explains why.
+- `analyst`: operational read/write access for alerts, incidents, reports, and requesting typed response actions; cannot approve response actions or administer users/policies.
+- `viewer`: read-only operational access.
+- `admin`: includes user, enrollment, audit, policy, and approval administration.
 
 The backend enforces authorization; hiding UI is a usability measure only.
 
-## Modules pending later phases
+## Response execution boundary
 
-`/alerts`, `/incidents` and `/response` are explicit placeholders stating the phase that will deliver them (Phase 17, Phase 18, Phase 24+). They contain no fabricated data.
+Alert, incident, and response pages use backend data. The response page manages typed action records, administrator policies, approvals, dispatch state, execution results, and verification status. The endpoint executor accepts only the backend's supported process-termination and hash-verified quarantine actions; arbitrary commands are never exposed by the UI.

@@ -8,9 +8,9 @@ ID is never trusted.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -19,11 +19,11 @@ from sqlalchemy.orm import Session
 
 from tecxe_api.api.deps import client_ip, get_agent_endpoint, get_db
 from tecxe_api.core.config import Settings
-from tecxe_api.core.errors import BadRequestError, RateLimitedError, UnauthorizedError
+from tecxe_api.core.errors import BadRequestError, ConflictError, RateLimitedError, UnauthorizedError
 from tecxe_api.core.logging import get_logger
 from tecxe_api.core.security import generate_agent_secret, hash_secret
 from tecxe_api.db.base import as_utc, utcnow
-from tecxe_api.models import AgentCredential, Endpoint, EndpointHealth, EnrollmentToken, Event
+from tecxe_api.models import AgentCredential, Endpoint, EndpointHealth, EnrollmentToken, Event, ResponseAction, ResponsePolicy
 from tecxe_api.schemas.agent import (
     EnrollRequest,
     EnrollResponse,
@@ -33,8 +33,13 @@ from tecxe_api.schemas.agent import (
     EventResultItem,
     HeartbeatRequest,
     HeartbeatResponse,
+    AgentResponseActionOut,
+    AgentResponseActionsOut,
+    AgentResponseResultIn,
 )
 from tecxe_api.services.audit import record_audit
+from tecxe_api.services.detection_engine import process_ingested_events
+from tecxe_api.services.response import ACTION_DISPATCH_LEASE_SECONDS, EXECUTABLE_ACTION_TYPES, MAX_EXECUTION_ATTEMPTS
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
@@ -153,6 +158,172 @@ def heartbeat(
     return HeartbeatResponse(server_time=now)
 
 
+@router.get("/actions", response_model=AgentResponseActionsOut)
+def lease_response_actions(
+    endpoint: Endpoint = Depends(get_agent_endpoint),
+    db: Session = Depends(get_db),
+    limit: int = Query(default=10, ge=1, le=25),
+) -> AgentResponseActionsOut:
+    """Lease only approved, unexpired, allowlisted actions to the authenticated endpoint."""
+    now = utcnow()
+    expired = db.scalars(
+        select(ResponseAction)
+        .where(
+            ResponseAction.endpoint_id == endpoint.id,
+            ResponseAction.status.in_(("approved", "dispatched")),
+            ResponseAction.execution_expires_at.is_not(None),
+            ResponseAction.execution_expires_at <= now,
+        )
+        .with_for_update(skip_locked=True)
+    ).all()
+    for action in expired:
+        action.status = "expired"
+        action.failure_reason = "execution authorization expired"
+        action.dispatch_expires_at = None
+        action.updated_at = now
+        record_audit(
+            db,
+            actor_type="system",
+            actor_id="response_execution_expiry",
+            action="response.action_expired",
+            target_type="response_action",
+            target_id=str(action.id),
+            details={"action_type": action.action_type},
+        )
+    exhausted = db.scalars(
+        select(ResponseAction)
+        .where(
+            ResponseAction.endpoint_id == endpoint.id,
+            ResponseAction.status == "dispatched",
+            ResponseAction.dispatch_expires_at <= now,
+            ResponseAction.execution_attempts >= MAX_EXECUTION_ATTEMPTS,
+        )
+        .with_for_update(skip_locked=True)
+    ).all()
+    for action in exhausted:
+        action.status = "failed"
+        action.failure_reason = "endpoint did not return a result before the retry limit"
+        action.dispatch_expires_at = None
+        action.updated_at = now
+        record_audit(
+            db,
+            actor_type="system",
+            actor_id="response_lease_expiry",
+            action="response.action_failed",
+            target_type="response_action",
+            target_id=str(action.id),
+            details={"action_type": action.action_type, "reason": "retry_limit"},
+        )
+    statement = (
+        select(ResponseAction)
+        .join(ResponsePolicy, ResponsePolicy.action_type == ResponseAction.action_type)
+        .where(
+            ResponseAction.endpoint_id == endpoint.id,
+            ResponseAction.action_type.in_(EXECUTABLE_ACTION_TYPES),
+            ResponseAction.response_level == 2,
+            ResponseAction.approved_by_id.is_not(None),
+            ResponsePolicy.enabled.is_(True),
+            ResponsePolicy.response_level == ResponseAction.response_level,
+            ResponseAction.execution_expires_at > now,
+            (
+                (ResponseAction.status == "approved")
+                | (
+                    (ResponseAction.status == "dispatched")
+                    & (ResponseAction.dispatch_expires_at <= now)
+                    & (ResponseAction.execution_attempts < MAX_EXECUTION_ATTEMPTS)
+                )
+            ),
+        )
+        .order_by(ResponseAction.created_at.asc())
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    actions = db.scalars(statement).all()
+    leased: list[AgentResponseActionOut] = []
+    for action in actions:
+        lease_until = min(
+            now + timedelta(seconds=ACTION_DISPATCH_LEASE_SECONDS),
+            action.execution_expires_at,
+        )
+        action.status = "dispatched"
+        action.dispatch_expires_at = lease_until
+        action.execution_attempts += 1
+        action.updated_at = now
+        leased.append(
+            AgentResponseActionOut(
+                id=action.id,
+                action_type=action.action_type,
+                parameters=action.parameters,
+                execution_expires_at=action.execution_expires_at,
+                dispatch_expires_at=lease_until,
+            )
+        )
+        record_audit(
+            db,
+            actor_type="agent",
+            actor_id=str(endpoint.id),
+            action="response.action_dispatched",
+            target_type="response_action",
+            target_id=str(action.id),
+            details={"action_type": action.action_type, "attempt": action.execution_attempts},
+        )
+    db.commit()
+    return AgentResponseActionsOut(actions=leased, server_time=now)
+
+
+@router.post("/actions/{action_id}/result")
+def record_response_result(
+    action_id: uuid.UUID,
+    payload: AgentResponseResultIn,
+    endpoint: Endpoint = Depends(get_agent_endpoint),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Persist a bounded endpoint result once; duplicate result IDs are idempotent."""
+    action = db.scalar(
+        select(ResponseAction)
+        .where(ResponseAction.id == action_id)
+        .with_for_update()
+    )
+    if action is None or action.endpoint_id != endpoint.id:
+        raise UnauthorizedError("Response action is not assigned to this endpoint.")
+    terminal = {"succeeded", "failed", "verification_failed", "expired", "cancelled"}
+    if action.status in terminal:
+        if action.execution_result_id == payload.result_id:
+            return {"id": str(action.id), "status": action.status, "result": action.result}
+        raise ConflictError("Response action already has a final result.")
+    if action.status != "dispatched":
+        raise ConflictError("Response action is not currently leased to this endpoint.")
+
+    allowed_result_keys = {"verified", "method", "target", "sha256", "pid", "reason", "quarantine_id"}
+    safe_result: dict[str, object] = {}
+    for key, value in payload.result.items():
+        if key not in allowed_result_keys:
+            continue
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            safe_result[key] = value if not isinstance(value, str) else value[:512]
+    now = utcnow()
+    action.execution_result_id = payload.result_id
+    final_status = payload.status
+    if final_status == "succeeded" and safe_result.get("verified") is not True:
+        final_status = "verification_failed"
+    action.status = final_status
+    action.result = safe_result
+    action.failure_reason = str(safe_result.get("reason") or "")[:512] or None
+    action.dispatch_expires_at = None
+    action.updated_at = now
+    record_audit(
+        db,
+        actor_type="agent",
+        actor_id=str(endpoint.id),
+        action=f"response.action_{final_status}",
+        target_type="response_action",
+        target_id=str(action.id),
+        details={"action_type": action.action_type, "result_id": str(payload.result_id), "result": safe_result},
+    )
+    db.commit()
+    return {"id": str(action.id), "status": action.status, "result": action.result}
+
+
 def _insert_ignore_conflicts(db: Session, rows: list[dict]) -> int:
     """Insert event rows, silently skipping rows violating (endpoint_id, event_id)."""
     dialect = db.get_bind().dialect.name
@@ -253,6 +424,15 @@ def ingest_events(
         endpoint.last_seen_at = now
         endpoint.ip_address = client_ip(request) or endpoint.ip_address
         db.commit()
+        # Deterministic correlation + detection runs synchronously here so alerts appear
+        # immediately; AI analysis stays opt-in and can never block ingestion.
+        stored_events = db.scalars(
+            select(Event).where(
+                Event.endpoint_id == endpoint.id,
+                Event.event_id.in_([event.event_id for event in to_insert]),
+            )
+        ).all()
+        process_ingested_events(db, endpoint, list(stored_events))
 
     # Events that raced with another request count as duplicates.
     inserted_ids: set[str] = set()

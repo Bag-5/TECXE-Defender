@@ -7,6 +7,8 @@ import os
 import sys
 import threading
 import time
+import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 import psutil
@@ -14,6 +16,7 @@ import psutil
 from .config import AgentConfig
 from .platforms.base import Collector
 from .queue import EventQueue
+from .response_executor import execute_response_action
 from .transport import AgentTransport, AuthError, TransportError
 
 log = logging.getLogger("tecxe_agent.runner")
@@ -26,7 +29,13 @@ COLLECTOR_LOOP_TICK_SECONDS = 0.2
 
 def _default_collectors(config: AgentConfig) -> list[Collector]:
     if sys.platform != "win32":
-        # Linux collection is a later phase; do not fake collectors.
+        if sys.platform.startswith("linux"):
+            try:
+                from .platforms.linux import collectors as linux_collectors
+
+                return linux_collectors(config)
+            except Exception as exc:  # pragma: no cover - defensive
+                log.error("failed to initialize Linux collectors", extra={"error_type": type(exc).__name__})
         return []
     try:
         from .platforms.windows import collectors as windows_collectors
@@ -289,12 +298,98 @@ class AgentRunner:
                 log.warning("queue update failed", extra={"error_type": type(exc).__name__})
         return summary
 
+    def response_once(self) -> dict[str, Any]:
+        """Fetch, safely execute, journal, and report approved typed actions."""
+        summary: dict[str, Any] = {"received": 0, "reported": 0, "failed": 0, "error": None}
+        if self.auth_failed:
+            summary["error"] = "auth_failed"
+            return summary
+        try:
+            response = self.transport.get_response_actions()
+        except AuthError as exc:
+            self._set_auth_failed("response_actions")
+            summary["error"] = str(exc)
+            return summary
+        except (TransportError, AttributeError) as exc:
+            summary["error"] = str(exc)
+            return summary
+        actions = response.get("actions") if isinstance(response, dict) else None
+        if not isinstance(actions, list):
+            return summary
+        summary["received"] = len(actions)
+        for action in actions[:25]:
+            if not isinstance(action, dict):
+                continue
+            action_id = str(action.get("id") or "")
+            try:
+                uuid.UUID(action_id)
+            except (ValueError, TypeError, AttributeError):
+                continue
+            saved = self.queue.get_response_action_result(action_id)
+            if saved is None:
+                server_time_text = response.get("server_time")
+                lease_text = action.get("dispatch_expires_at")
+                execution_text = action.get("execution_expires_at")
+                try:
+                    server_time = datetime.fromisoformat(str(server_time_text).replace("Z", "+00:00"))
+                    lease_time = datetime.fromisoformat(str(lease_text).replace("Z", "+00:00"))
+                    execution_time = datetime.fromisoformat(str(execution_text).replace("Z", "+00:00"))
+                    if any(item.tzinfo is None for item in (server_time, lease_time, execution_time)):
+                        continue
+                    if min(lease_time, execution_time) <= server_time:
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                action_type = action.get("action_type")
+                parameters = action.get("parameters")
+                if not isinstance(action_type, str) or not isinstance(parameters, dict):
+                    continue
+                status, result = execute_response_action(
+                    action_id,
+                    action_type,
+                    parameters,
+                    self.queue.db_path.parent,
+                )
+                try:
+                    saved = self.queue.store_response_action_result(
+                        action_id, str(uuid.uuid4()), status, result
+                    )
+                except Exception as exc:
+                    log.error(
+                        "response result journal failed",
+                        extra={"action_id": action_id, "error_type": type(exc).__name__},
+                    )
+                    summary["failed"] += 1
+                    continue
+            try:
+                self.transport.send_response_action_result(
+                    action_id,
+                    {
+                        "result_id": saved["result_id"],
+                        "status": saved["status"],
+                        "result": saved["result"],
+                    },
+                )
+                summary["reported"] += 1
+            except AuthError as exc:
+                self._set_auth_failed("response_result")
+                summary["error"] = str(exc)
+                break
+            except (TransportError, AttributeError) as exc:
+                summary["error"] = str(exc)
+                break
+            except Exception as exc:
+                summary["error"] = type(exc).__name__
+                break
+        return summary
+
     # ---------------------------------------------------------------- one-shot
     def run_once(self) -> dict[str, Any]:
         """Single collection cycle + heartbeat + sync attempt (for --once/tests)."""
         collect_result = self.collect_once()
         heartbeat_result = self.heartbeat_once()
         sync_result = self.sync_once()
+        response_result = self.response_once()
         try:
             stats = self.queue.stats()
         except Exception:
@@ -308,6 +403,7 @@ class AgentRunner:
                 "error": heartbeat_result.get("error"),
             },
             "sync": sync_result,
+            "response": response_result,
             "queue": stats,
             "auth_failed": self.auth_failed,
         }
@@ -347,6 +443,7 @@ class AgentRunner:
         while not self._stop.is_set():
             if not self.auth_failed:
                 self.sync_once()
+                self.response_once()
             self._stop.wait(interval)
 
     def _heartbeat_loop(self) -> None:

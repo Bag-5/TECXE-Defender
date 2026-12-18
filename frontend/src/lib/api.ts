@@ -13,6 +13,10 @@
  */
 
 import type {
+  Alert,
+  AlertPatchInput,
+  AlertQuery,
+  AiAnalysis,
   AuditLog,
   Endpoint,
   EndpointEventQuery,
@@ -21,9 +25,26 @@ import type {
   EnrollmentTokenCreated,
   EventQuery,
   EventRecord,
+  Incident,
+  IncidentCreateInput,
+  IncidentDetail,
+  IncidentNote,
+  IncidentPatchInput,
+  IncidentQuery,
+  IncidentTimeline,
   LoginResponse,
   Overview,
   ReadinessResponse,
+  Report,
+  ReportCreateInput,
+  ReportSummary,
+  ResponseAction,
+  ResponseActionCreateInput,
+  ResponseActionQuery,
+  ResponseActionType,
+  ResponseDecisionInput,
+  ResponsePolicy,
+  ResponsePolicyPatchInput,
   User,
   UserCreateInput,
   UserPatchInput,
@@ -360,6 +381,203 @@ export function listAuditLogs(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Alerts and deterministic detections                                        */
+/* -------------------------------------------------------------------------- */
+
+export function listAlerts(
+  params: AlertQuery = {},
+  signal?: AbortSignal,
+): Promise<Alert[]> {
+  return request<Alert[]>(`${API_PREFIX}/alerts`, {
+    query: { status: params.status, severity: params.severity, limit: params.limit },
+    signal,
+  });
+}
+
+export function getAlert(id: string, signal?: AbortSignal): Promise<Alert> {
+  return request<Alert>(`${API_PREFIX}/alerts/${encodeURIComponent(id)}`, { signal });
+}
+
+export function updateAlert(id: string, patch: AlertPatchInput): Promise<Alert> {
+  return request<Alert>(`${API_PREFIX}/alerts/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: patch,
+  });
+}
+
+export function analyzeAlert(id: string): Promise<AiAnalysis> {
+  return request<AiAnalysis>(`${API_PREFIX}/alerts/${encodeURIComponent(id)}/analyze`, {
+    method: "POST",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Incidents, investigation and reports                                       */
+/* -------------------------------------------------------------------------- */
+
+export function listIncidents(
+  params: IncidentQuery = {},
+  signal?: AbortSignal,
+): Promise<Incident[]> {
+  return request<Incident[]>(`${API_PREFIX}/incidents`, {
+    query: { status: params.status, limit: params.limit },
+    signal,
+  });
+}
+
+export function createIncident(input: IncidentCreateInput): Promise<IncidentDetail> {
+  return request<IncidentDetail>(`${API_PREFIX}/incidents`, { method: "POST", body: input });
+}
+
+export function getIncident(id: string, signal?: AbortSignal): Promise<IncidentDetail> {
+  return request<IncidentDetail>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}`, { signal });
+}
+
+export function updateIncident(id: string, patch: IncidentPatchInput): Promise<IncidentDetail> {
+  return request<IncidentDetail>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: patch,
+  });
+}
+
+export function addIncidentNote(id: string, content: string): Promise<IncidentNote> {
+  return request<IncidentNote>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}/notes`, {
+    method: "POST",
+    body: { content },
+  });
+}
+
+export function unlinkIncidentAlert(
+  incidentId: string,
+  alertId: string,
+): Promise<IncidentDetail> {
+  return request<IncidentDetail>(
+    `${API_PREFIX}/incidents/${encodeURIComponent(incidentId)}/alerts/${encodeURIComponent(alertId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function getIncidentTimeline(id: string, signal?: AbortSignal): Promise<IncidentTimeline> {
+  return request<IncidentTimeline>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}/timeline`, { signal });
+}
+
+export function analyzeIncident(id: string): Promise<AiAnalysis> {
+  return request<AiAnalysis>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}/analyze`, {
+    method: "POST",
+  });
+}
+
+export function createIncidentReport(id: string, input: ReportCreateInput = {}): Promise<Report> {
+  return request<Report>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}/reports`, {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function listIncidentReports(id: string, signal?: AbortSignal): Promise<ReportSummary[]> {
+  return request<ReportSummary[]>(`${API_PREFIX}/incidents/${encodeURIComponent(id)}/reports`, { signal });
+}
+
+export function getReport(id: string, signal?: AbortSignal): Promise<Report> {
+  return request<Report>(`${API_PREFIX}/reports/${encodeURIComponent(id)}`, { signal });
+}
+
+/** Download a report (markdown or json) as a file via the authenticated fetch. */
+export async function exportReport(
+  id: string,
+  format: "markdown" | "json" = "markdown",
+): Promise<void> {
+  const token = getToken();
+  const response = await fetch(
+    `${API_BASE_URL}${API_PREFIX}/reports/${encodeURIComponent(id)}/export?format=${format}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: format === "json" ? "application/json" : "text/markdown",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      cache: "no-store",
+    },
+  );
+
+  if (!response.ok) {
+    const payload = await readJson(response);
+    const parsed = parseErrorEnvelope(payload);
+    throw new ApiError({
+      code: parsed.code,
+      message: parsed.message,
+      status: response.status,
+      requestId: parsed.requestId,
+      details: parsed.details,
+    });
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = disposition.match(/filename="?([^";]+)"?/);
+  const fileName = match?.[1] ?? `tecxe-report-${id}.${format}`;
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Response policies and approval records (no endpoint execution)             */
+/* -------------------------------------------------------------------------- */
+
+export function listResponseActionTypes(signal?: AbortSignal): Promise<ResponseActionType[]> {
+  return request<ResponseActionType[]>(`${API_PREFIX}/response/action-types`, { signal });
+}
+
+export function listResponsePolicies(signal?: AbortSignal): Promise<ResponsePolicy[]> {
+  return request<ResponsePolicy[]>(`${API_PREFIX}/response/policies`, { signal });
+}
+
+export function updateResponsePolicy(
+  actionType: string,
+  patch: ResponsePolicyPatchInput,
+): Promise<ResponsePolicy> {
+  return request<ResponsePolicy>(
+    `${API_PREFIX}/response/policies/${encodeURIComponent(actionType)}`,
+    { method: "PATCH", body: patch },
+  );
+}
+
+export function listResponseActions(
+  params: ResponseActionQuery = {},
+  signal?: AbortSignal,
+): Promise<ResponseAction[]> {
+  return request<ResponseAction[]>(`${API_PREFIX}/response/actions`, {
+    query: {
+      status: params.status,
+      incident_id: params.incident_id,
+      endpoint_id: params.endpoint_id,
+      limit: params.limit,
+    },
+    signal,
+  });
+}
+
+export function createResponseAction(input: ResponseActionCreateInput): Promise<ResponseAction> {
+  return request<ResponseAction>(`${API_PREFIX}/response/actions`, { method: "POST", body: input });
+}
+
+export function decideResponseAction(
+  id: string,
+  input: ResponseDecisionInput,
+): Promise<ResponseAction> {
+  return request<ResponseAction>(
+    `${API_PREFIX}/response/actions/${encodeURIComponent(id)}/decision`,
+    { method: "POST", body: input },
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Health                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -387,5 +605,27 @@ export const api = {
   createUser,
   updateUser,
   listAuditLogs,
+  listAlerts,
+  getAlert,
+  updateAlert,
+  analyzeAlert,
+  listIncidents,
+  createIncident,
+  getIncident,
+  updateIncident,
+  addIncidentNote,
+  unlinkIncidentAlert,
+  getIncidentTimeline,
+  analyzeIncident,
+  createIncidentReport,
+  listIncidentReports,
+  getReport,
+  exportReport,
+  listResponseActionTypes,
+  listResponsePolicies,
+  updateResponsePolicy,
+  listResponseActions,
+  createResponseAction,
+  decideResponseAction,
   getReadiness,
 };
