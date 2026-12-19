@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TECXE-Defender — Download</title>
+<meta name="description" content="Download TECXE-Defender, the endpoint security platform for Windows. Watch your computers, get warnings, investigate and respond — with proof of everything." />
+<link rel="icon" href="icon.png" />
+<style>
+  :root {
+    --bg: #0b1220; --panel: #111a2b; --panel-2: #16213a; --line: #263650;
+    --text: #e8eef7; --muted: #9db0c7; --cyan: #7df9ff; --green: #00ff9c; --red: #ff3b3b;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--cyan); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header.nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: .06em; }
+  .brand img { width: 38px; height: 38px; border-radius: 10px; }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; color: var(--muted); }
+  .nav-links a { color: var(--muted); text-decoration: none; }
+  .nav-links a:hover { color: var(--text); }
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 44px; align-items: center; padding: 48px 0 24px; }
+  .eyebrow { color: var(--green); font-weight: 700; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; }
+  h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.04; margin: 14px 0 16px; }
+  h1 .accent { color: var(--cyan); }
+  .lead { color: var(--muted); font-size: 18px; line-height: 1.6; max-width: 34rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 14px; margin: 28px 0 14px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 15px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; border: 1px solid var(--line); }
+  .btn-primary { background: linear-gradient(135deg, var(--cyan), var(--green)); color: #06121f; border-color: transparent; }
+  .btn-ghost { color: var(--text); background: transparent; }
+  .btn:hover { filter: brightness(1.08); }
+  .fineprint { color: var(--muted); font-size: 13px; }
+  .shot { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  .shot img { width: 100%; display: block; }
+  .shot figcaption { padding: 12px 16px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+  section { padding: 56px 0; }
+  h2 { font-size: clamp(26px, 3.4vw, 36px); margin: 0 0 10px; }
+  .sub { color: var(--muted); max-width: 44rem; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 14.5px; }
+  .card .tag { display: inline-block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--cyan); font-weight: 700; margin-bottom: 10px; }
+  .roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+  .role-admin { border-top: 4px solid #f5b301; } .role-analyst { border-top: 4px solid #4f9cf9; } .role-viewer { border-top: 4px solid #94a3b8; }
+  ul.tight { margin: 12px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.7; font-size: 14.5px; }
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; }
+  .download-box { background: linear-gradient(135deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: 24px; padding: 36px; display: grid; grid-template-columns: 1.2fr .8fr; gap: 28px; align-items: center; }
+  .meta { display: grid; gap: 10px; font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--text); }
+  code { background: #0a0f1c; border: 1px solid var(--line); border-radius: 8px; padding: 2px 7px; font-size: 13px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  @media (max-width: 860px) {
+    .hero, .download-box { grid-template-columns: 1fr; }
+    .grid, .roles, .gallery { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <div class="brand"><img src="icon.png" alt="TECXE-Defender icon" /> TECXE-DEFENDER</div>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#roles">Who is it for</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#install">Install</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow">Defensive endpoint security for Windows</div>
+      <h1>Watch your computers.<br />Get warned <span class="accent">early</span>.<br />Act with proof.</h1>
+      <p class="lead">
+        TECXE-Defender watches the computers in your organisation, turns suspicious
+        activity into clear warnings, then helps you investigate and respond safely —
+        with a tamper-proof record of everything that happened.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="downloads/TECXE-Defender-Setup-0.1.0.exe" download>
+          &#11015; Download for Windows
+        </a>
+        <a class="btn btn-ghost" href="#screenshots">See it in action</a>
+      </div>
+      <p class="fineprint">Version 0.1.0 · Windows 10/11 · 4&nbsp;MB installer ·-detection works without AI</p>
+    </div>
+    <figure class="shot">
+      <img src="screenshots/overview.png" alt="TECXE-Defender overview dashboard" />
+      <figcaption>Overview — fleet health, warnings and the latest activity at a glance.</figcaption>
+    </figure>
+  </div>
+
+  <section id="features">
+    <h2>Everything in one place</h2>
+    <p class="sub">Four jobs, one system: watch, warn, investigate, respond.</p>
+    <div class="grid">
+      <div class="card"><span class="tag">Watch</span><h3>Activity reports from every computer</h3><p>A lightweight agent reports programs, sign-ins, files and network activity — and keeps working offline, syncing when the connection returns.</p></div>
+      <div class="card"><span class="tag">Warn</span><h3>Fixed rules, no guesswork</h3><p>Deterministic detection rules turn suspicious patterns into warnings. They work with the AI helper switched off.</p></div>
+      <div class="card"><span class="tag">Investigate</span><h3>See the whole story</h3><p>Group warnings into cases, follow timelines and process trees, hunt across all computers, and ask the built-in helper to explain in plain words.</p></div>
+      <div class="card"><span class="tag">Respond</span><h3>Safe, approved actions</h3><p>Isolate a computer, stop a process, quarantine a file. Dangerous steps always wait for a human approval, and everything is recorded.</p></div>
+      <div class="card"><span class="tag">Automate</span><h3>Plans that run themselves</h3><p>Step-by-step response playbooks with dry-run testing, plus notifications to Slack, Teams, email and help-desk tickets.</p></div>
+      <div class="card"><span class="tag">Prove</span><h3>A record nobody can quietly edit</h3><p>Every sign-in, decision and action lands in a tamper-evident audit log — ready for audits and compliance reports.</p></div>
+    </div>
+  </section>
+
+  <section id="roles">
+    <h2>Built for three kinds of people</h2>
+    <p class="sub">Each role sees only the tools it is allowed to use — and wears its own colour so you always know who is signed in.</p>
+    <div class="roles">
+      <div class="card role-admin">
+        <h3>Administrator <span style="color:#f5b301">● gold</span></h3>
+        <ul class="tight">
+          <li>Manages people, computers and settings</li>
+          <li>Approves dangerous actions and evidence collection</li>
+          <li>Sets up notifications, tickets and API keys</li>
+          <li>Verifies the audit log</li>
+        </ul>
+      </div>
+      <div class="card role-analyst">
+        <h3>Analyst <span style="color:#4f9cf9">● blue</span></h3>
+        <ul class="tight">
+          <li>Investigates warnings and builds cases</li>
+          <li>Hunts across all computers</li>
+          <li>Proposes responses and runs playbooks</li>
+          <li>Requests evidence, writes reports</li>
+        </ul>
+      </div>
+      <div class="card role-viewer">
+        <h3>Viewer <span style="color:#94a3b8">● slate</span></h3>
+        <ul class="tight">
+          <li>Read-only oversight for auditors and managers</li>
+          <li>Sees dashboards and compliance reports</li>
+          <li>Cannot change anything</li>
+          <li>Admin areas are hidden entirely</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots">
+    <h2>Screenshots</h2>
+    <p class="sub">Real screens from the running system.</p>
+    <div class="gallery">
+      <figure class="shot"><img src="screenshots/hunting.png" alt="Threat hunting search" /><figcaption>Hunting — ask questions across every computer's activity reports.</figcaption></figure>
+      <figure class="shot"><img src="screenshots/console.png" alt="Live response console" /><figcaption>Live console — safe, read-only checks on a computer, fully recorded.</figcaption></figure>
+      <figure class="shot"><img src="screenshots/enterprise.png" alt="Enterprise dashboards" /><figcaption>Enterprise — security health and audit-ready compliance views.</figcaption></figure>
+      <figure class="shot"><img src="screenshots/chat-widget.png" alt="Help assistant chat" /><figcaption>Help assistant — plain-English answers about anything in the system.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="download-box">
+      <div>
+        <h2 style="margin-top:0">Install in minutes</h2>
+        <p class="sub">
+          Download the setup, run it, then create your first administrator account from the
+          first-run wizard. The dashboard, backend and agent run as local Windows services;
+          data can live in the hosted database or a local PostgreSQL you control.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="downloads/TECXE-Defender-Setup-0.1.0.exe" download>&#11015; TECXE-Defender-Setup-0.1.0.exe</a>
+        </div>
+        <p class="fineprint">Early release (0.1.0). The installer is unsigned, so Windows may show a SmartScreen prompt — choose “More info” → “Run anyway”.</p>
+      </div>
+      <div class="meta">
+        <div><strong>Platform</strong> · Windows 10/11 (64-bit)</div>
+        <div><strong>Installer size</strong> · about 4 MB</div>
+        <div><strong>Also needed</strong> · Node.js 20+ · Python 3.11+ · PostgreSQL (Neon or local)</div>
+        <div><strong>Local services</strong> · dashboard 127.0.0.1:3000 · API 127.0.0.1:8001</div>
+        <div><strong>Project</strong> · <code>github.com/Bag-5/TECXE-Defender</code></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>TECXE-Defender — Detect. Investigate. Respond. Protect.</span>
+    <span>AI assistance is advisory only; detection is deterministic.</span>
+  </footer>
+</div>
+</body>
+</html>
