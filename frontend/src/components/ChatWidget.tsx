@@ -93,7 +93,6 @@ export function ChatWidget() {
           <header className="chat-header">
             <div>
               <strong>TECXE Helper</strong>
-              <span className="chat-subtitle">Plain-English help</span>
             </div>
             <button
               type="button"
