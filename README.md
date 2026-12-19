@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Status](https://img.shields.io/badge/Phases%2001--30-Implemented-2EA043)](docs/development/README.md)
+[![Status](https://img.shields.io/badge/Phases%2001--80-Implemented-2EA043)](docs/development/ROADMAP.md)
 
 Detect. Investigate. Respond. Protect.
 
@@ -36,6 +36,24 @@ It is built as a real security product, not a demo:
 | **Endpoint Agent** | Lightweight Windows agent that collects process, file, network, account and system telemetry, evaluates local heuristics, buffers events in a durable SQLite outbox, and ships them over authenticated HTTPS. |
 | **Backend** | FastAPI modular monolith owning authentication, RBAC, endpoint enrollment, idempotent event ingestion, PostgreSQL persistence via Alembic, audit logging, and the dashboard API. |
 | **Dashboard** | Next.js + TypeScript security operations interface for endpoint visibility, event review, and administration. |
+
+---
+
+## Screenshots
+
+Captured from a live local run (analyst account) against the seeded development database. Demo seed data is small — 3 endpoints, 8 events, 1 alert, 1 incident — so several panels are intentionally empty until an agent reports fresh telemetry.
+
+| Overview | Hunting |
+|---|---|
+| ![Overview dashboard](docs/screenshots/overview.png) | ![Threat hunting](docs/screenshots/hunting.png) |
+
+| Enterprise | AI Ops |
+|---|---|
+| ![Enterprise dashboards](docs/screenshots/enterprise.png) | ![AI operations](docs/screenshots/ai-ops.png) |
+
+| Live response console |
+|---|
+| ![Live response console](docs/screenshots/console.png) |
 
 ---
 
@@ -282,16 +300,18 @@ Base path: `/api/v1` (health endpoints are unversioned). Every response includes
 
 ## Roadmap & Phase Status
 
-Development follows a 30-phase delivery plan.
+Development follows an 80-phase delivery plan. See [`docs/development/ROADMAP.md`](docs/development/ROADMAP.md) for the full phase list and per-phase status.
 
 | Stage | Phases | Scope | Status |
 |---|---|---|---|
 | **1 — Foundation** | 01–05 | Architecture, repo setup, backend foundation, database foundation, frontend foundation | Complete |
 | **2 — Identity & Endpoint Communication** | 06–10 | Authentication & RBAC, endpoint data model, Windows agent foundation, secure enrollment, authenticated sync | Complete |
 | **3 — Monitoring & Detection** | 11–17 | Local event queue, process/file/network/user & system monitoring, detection rules, alert management | Implemented; deterministic detection and alert tests pass |
-| **4 — Investigation & Intelligence** | 18–23 | Incident management, AI integration, alert intelligence, correlation, timelines, reports | Implemented; provider behavior tested with mocked responses; live provider not verified |
-| **5 - Controlled Incident Response** | 24-27 | Response engine, approvals & policy, constrained endpoint actions, verification | Implemented: fixed allowlist, leases, local verification, bounded result reporting |
-| **6 - Expansion & Product Readiness** | 28-30 | Linux agent, multi-endpoint operations, hardening & release | Implemented locally: Linux adapter, bounded operations, release checks and documentation |
+| **4 — Investigation & Intelligence** | 18–23 | Incident management, AI integration, alert intelligence, correlation, timelines, reports | Implemented; live OpenRouter calls verified 2026-12-19 (triage/eval endpoints) |
+| **5 — Controlled Incident Response** | 24–27 | Response engine, approvals & policy, constrained endpoint actions, verification | Implemented: fixed allowlist, leases, local verification, bounded result reporting |
+| **6 — Expansion & Product Readiness** | 28–30 | Linux agent, multi-endpoint operations, hardening & release | Implemented locally: Linux adapter, bounded operations, release checks and documentation |
+| **7 — Production, Agent Power & Detection Depth** | 31–58 | CI/deployment, agent self-protection and signed updates, expanded telemetry (Windows/Linux/macOS), Sigma/YARA, baselines, custom rules, intel feeds, vulnerability inventory | Implemented; backend (129 tests) and agent (217 tests) suites pass |
+| **8 — Hunting, Response Automation, AI Ops & Enterprise** | 59–80 | Threat-hunting query language, investigation timelines/graphs/process trees, read-only live console, approved forensics, retention/archival, SOAR playbooks, notifications/ticketing/SIEM/API keys, AI triage & guardrails, multi-tenancy, policy profiles, compliance, MFA/SSO/SCIM, audit hash chain | Implemented; migration `0006_phases_59_80` applied to the Neon development database; dashboard pages for every area |
 
 ---
 
@@ -331,11 +351,11 @@ npm run build
 - Windows collectors are polling-based; kernel-level ETW/eBPF-style eventing is not implemented.
 - The Windows Security event log collector requires an elevated agent; otherwise it degrades to `unavailable` and reports that in heartbeat capabilities.
 - Dashboard access tokens are held in browser `localStorage` until httpOnly session cookies are introduced.
-- Login and ingestion rate limiting is in-process; a shared store is required before horizontal scaling.
-- Response execution is limited to the typed `terminate_process` and `quarantine_file` actions. Both require administrator approval, short-lived dispatch leases, endpoint-side target verification, bounded retries, and an auditable result. Arbitrary commands and unsupported action types are rejected.
-- OpenRouter integration is optional and its request/error behavior is covered with mocked provider responses; a live provider call has not been verified.
-- PostgreSQL migrations were rendered in Alembic offline mode. No live Neon database migration or hosted integration was run during this implementation.
-- The current tree has local uncommitted changes from the Phase 16-30 implementation; it has not been pushed or deployed.
+- Login rate limiting is in-process per backend instance; ingestion uses the database-backed limiter. Horizontal scaling still needs the in-process limiter replaced with the shared store.
+- Response execution is limited to a typed allowlist (process termination and tree kill, file quarantine/restore, endpoint isolation/restore, block-by-hash and restore). Destructive actions follow the approval tiers (automatic / approval-with-TTL / manual-only), use short-lived dispatch leases and endpoint-side verification, and leave an auditable result. Arbitrary commands are rejected; the live console is a fixed read-only command allowlist with no shell.
+- OpenRouter integration is optional. Live calls were verified against the development instance (AI eval completed server-side, ~2 minutes for the full case set); without a configured key the AI endpoints return a clean `openrouter_not_configured` error and deterministic detection is unaffected.
+- Migrations have been applied to the Neon **development** database (currently at `0006_phases_59_80`, head). No production database has been provisioned or migrated.
+- The repository is committed and pushed to GitHub (`Bag-5/TECXE-Defender`, `main`). Production deployment (persistent backend hosting) is not yet in place; local/native deployment is documented in [`deployment/`](deployment/).
 
 ---
 
