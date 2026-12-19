@@ -40,3 +40,9 @@ Thumbs.db
 # Runtime artifacts written by the backend
 backend/data/
 .workbuddy-ai/
+
+# Deployment tools (download WinSW locally)
+deployment/windows/tools/
+
+# Generated service launchers (contain machine-specific paths)
+deployment/windows/*.cmd

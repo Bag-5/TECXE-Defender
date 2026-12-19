@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>TECXE-Defender</title>
+    <style>
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        background: #0b1220;
+        color: #e6edf5;
+        font-family: system-ui, sans-serif;
+      }
+      main { text-align: center; max-width: 32rem; padding: 2rem; }
+      h1 { font-size: 1.4rem; letter-spacing: 0.08em; }
+      p { color: #8b9cb1; line-height: 1.5; }
+      code { color: #7df9ff; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>TECXE-DEFENDER</h1>
+      <p>
+        The local dashboard service is not reachable yet. Once the TECXE-Defender
+        services are running, this window loads
+        <code>http://127.0.0.1:3000</code>.
+      </p>
+    </main>
+    <script>
+      // Retry until the local Next.js service is up, then hand over.
+      const target = "http://127.0.0.1:3000";
+      async function waitForService() {
+        try {
+          const response = await fetch(target + "/login", { mode: "no-cors" });
+          if (response) window.location.replace(target);
+        } catch (error) {
+          setTimeout(waitForService, 2000);
+        }
+      }
+      waitForService();
+    </script>
+  </body>
+</html>

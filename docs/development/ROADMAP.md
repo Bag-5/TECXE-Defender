@@ -38,6 +38,15 @@ Phases 31-80 are implemented locally with backend, agent, and frontend tests, an
 | 65-70 | Done | Response automation with dry-run and approval gates; read-only live console allowlist; forensics collection with approval and chain of custody; retention/archival with hashes; SOAR playbooks with versioning; notifications, ticketing, SIEM export, and scoped API keys. Dashboard pages under `/console`, `/forensics`, `/playbooks`, `/integrations` |
 | 71-74 | Done | AI triage, natural-language hunting, incident report drafting, guardrails self-test, and offline eval. All AI output is advisory and never authoritative. Dashboard page under `/ai` |
 | 75-80 | Done | Multi-tenant RLS policies, host groups, versioned policy profiles and assignments, compliance reports (CIS, ISO 27001, SOC 2, PCI DSS), SOC/executive dashboards with PDF snapshots, MFA, SSO providers, SCIM, and a tamper-evident audit hash chain. Dashboard page under `/enterprise` and a Security tab in `/settings` |
+| 81 | Done | Tauri 2 desktop shell: window, tray (open/quit), single instance, remembered window state. Verified on this machine |
+| 82 | Done | NSSM services for API, Web and Agent (agent starts after enrollment); logs in `%ProgramData%\TECXE-Defender\logs`. API and Web verified running |
+| 83 | Done (v1) | Inno Setup installer for the desktop console with icon, wizard images, desktop/startup shortcut options. Silent install verified; service installation stays a separate admin step |
+| 84 | Planned | First-run wizard (database check, first admin, service readiness) |
+| 85 | Planned | Signed update manifest and rollout rings |
+| 86 | Partial | Installer compiled locally; CI publishing of artifacts still to do |
+| 87-89 | Done | Theme system (System/Light/Dark, persisted), role accent colours (admin gold, analyst blue, viewer slate), Appearance settings tab |
+| 90 | Partial | Contrast fixes applied for nav, badges and banners in light mode; full WCAG audit pending |
+| 91-100 | Planned | Onboarding, glossary, demo data, packaged agent enrollment, performance, backup, install matrix, security review, go-live docs |
 
 Dashboard pages exist for every major feature area: endpoints, events, alerts, incidents, hunting, investigation, response, console, forensics, playbooks, integrations, AI operations, enterprise administration, and settings.
 
