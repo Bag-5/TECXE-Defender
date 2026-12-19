@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from tecxe_api.api.deps import client_ip, get_db, require_permission
 from tecxe_api.models import Alert, Incident, Report, User
-from tecxe_api.schemas.enterprise import AiReportRequest, AiTriageRequest, NlQueryRequest
+from tecxe_api.schemas.enterprise import AiReportRequest, AiTriageRequest, ChatRequest, NlQueryRequest
 from tecxe_api.services import ai_ops
 from tecxe_api.services.audit import record_audit
 from tecxe_api.services.tenancy import ensure_tenant, tenant_of
@@ -181,3 +181,39 @@ def run_eval(
     )
     db.commit()
     return result
+
+
+@router.post("/chat")
+def chat_assistant(
+    payload: ChatRequest,
+    request: Request,
+    actor: User = Depends(require_permission("ai:use")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Floating help widget: plain-English product help. Advisory only."""
+    result = ai_ops.chat_answer(
+        request.app.state.settings,
+        payload.message,
+        page=payload.page,
+        role=getattr(actor, "role", None),
+        history=[m.model_dump() for m in payload.messages],
+    )
+    record_audit(
+        db,
+        actor_type="user",
+        actor_id=str(actor.id),
+        action="ai.chat_asked",
+        target_type="chat",
+        target_id=None,
+        ip_address=client_ip(request),
+        details={
+            "page": (payload.page or "")[:200],
+            "model": result.get("model"),
+            "fallback_used": result.get("fallback_used"),
+        },
+        user_id=actor.id,
+        tenant_id=tenant_of(actor),
+    )
+    db.commit()
+    return result
+

@@ -69,6 +69,12 @@ The in-app **Guide** page explains the system in plain English, including what e
 
 ![Guide](docs/screenshots/roles/guide.png)
 
+### Built-in help assistant
+
+A floating chat widget (bottom-right of every page) explains the platform in plain English for non-experts: what a page does, what a warning means, and what to do next. It knows the current page and the signed-in role, and its answers are advisory only. The backend uses `google/gemma-3-4b-it` as the primary model and falls back to `meta-llama/llama-3.1-8b-instruct` when the primary fails; both are configurable with `CHAT_PRIMARY_MODEL` / `CHAT_FALLBACK_MODEL`.
+
+![Help assistant](docs/screenshots/chat-widget.png)
+
 ---
 
 ## Architecture

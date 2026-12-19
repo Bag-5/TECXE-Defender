@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     openrouter_fallback_model: str = Field(
         default="nvidia/nemotron-3.5-lightning:free", max_length=200
     )
+    # Chat assistant widget (floating help panel). Env: CHAT_PRIMARY_MODEL / CHAT_FALLBACK_MODEL.
+    chat_primary_model: str = Field(default="google/gemma-3-4b-it", max_length=200)
+    chat_fallback_model: str = Field(default="meta-llama/llama-3.1-8b-instruct", max_length=200)
     openrouter_timeout_seconds: float = Field(default=45.0, ge=5.0, le=180.0)
     openrouter_max_tokens: int = Field(default=1400, ge=128, le=8192)
     openrouter_app_title: str = Field(default="TECXE-Defender", max_length=100)

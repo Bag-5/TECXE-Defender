@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { useAuth } from "@/lib/auth";
 
+import { ChatWidget } from "./ChatWidget";
 import { RoleBadge } from "./ui";
 
 interface NavItem {
@@ -157,6 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="content">{children}</main>
+        <ChatWidget />
       </div>
 
       {navOpen ? (

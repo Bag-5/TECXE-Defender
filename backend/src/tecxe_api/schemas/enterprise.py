@@ -230,6 +230,17 @@ class NlQueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    page: str | None = Field(default=None, max_length=200)
+    messages: list[ChatMessage] = Field(default_factory=list, max_length=6)
+
+
 class AiReportRequest(BaseModel):
     incident_id: uuid.UUID
     use_ai: bool = True

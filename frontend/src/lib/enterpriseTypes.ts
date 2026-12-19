@@ -414,3 +414,10 @@ export interface DeviceToken {
   last_used_at: string | null;
   revoked_at: string | null;
 }
+
+export interface ChatResponse {
+  answer: string;
+  model: string;
+  fallback_used: boolean;
+  advisory?: boolean;
+}
