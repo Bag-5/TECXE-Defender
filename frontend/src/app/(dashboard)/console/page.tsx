@@ -24,11 +24,20 @@ interface CommandSpec {
   args?: Record<string, { type?: string; required?: boolean; choices?: string[]; max?: number }>;
 }
 
-function specsOf(raw: Record<string, unknown>[] | CommandSpec[]): CommandSpec[] {
-  return (raw as CommandSpec[]).map((spec, index) => ({
-    ...spec,
-    name: spec.name ?? Object.keys(raw[index] ?? {})[0],
-  }));
+function specsOf(raw: unknown): CommandSpec[] {
+  if (Array.isArray(raw)) {
+    return raw.map((spec, index) => {
+      const item = (spec ?? {}) as CommandSpec;
+      return { ...item, name: item.name ?? `command-${index}` };
+    });
+  }
+  if (raw && typeof raw === "object") {
+    return Object.entries(raw as Record<string, CommandSpec>).map(([name, spec]) => ({
+      ...(spec ?? {}),
+      name,
+    }));
+  }
+  return [];
 }
 
 export default function ConsolePage() {

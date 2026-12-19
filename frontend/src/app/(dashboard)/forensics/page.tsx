@@ -32,7 +32,7 @@ export default function ForensicsPage() {
   const types = useApiData(() => forensicsApi.types(), []);
   const collections = useApiData(() => forensicsApi.list({ limit: 100 }), []);
 
-  const availableArtifacts = types.data?.artifacts ?? [];
+  const availableArtifacts = Array.isArray(types.data?.artifacts) ? types.data.artifacts : Object.keys(types.data?.artifacts ?? {});
 
   function toggleArtifact(name: string) {
     setArtifacts((prev) => (prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]));

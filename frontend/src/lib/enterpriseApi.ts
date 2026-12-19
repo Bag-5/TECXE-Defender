@@ -116,7 +116,7 @@ export const huntingApi = {
 /* --- Console --------------------------------------------------------------- */
 
 export const consoleApi = {
-  commands: () => request<{ commands: Record<string, unknown>[] | { name: string; description?: string }[]; max_output_chars: number }>(`${P}/console/commands`),
+  commands: () => request<{ commands: Record<string, { description?: string; args?: Record<string, unknown> }> | { name: string; description?: string }[]; max_output_chars: number }>(`${P}/console/commands`),
   sessions: () => request<ConsoleSession[]>(`${P}/console/sessions`),
   createSession: (body: { endpoint_id: string; reason: string }) =>
     request<ConsoleSession>(`${P}/console/sessions`, { method: "POST", body }),
@@ -129,7 +129,7 @@ export const consoleApi = {
 /* --- Forensics ------------------------------------------------------------- */
 
 export const forensicsApi = {
-  types: () => request<{ artifacts: string[]; max_per_collection: number }>(`${P}/forensics/artifact-types`),
+  types: () => request<{ artifacts: string[] | Record<string, string>; max_per_collection: number }>(`${P}/forensics/artifact-types`),
   list: (params: { limit?: number; status?: string } = {}) =>
     request<ForensicCollection[]>(`${P}/forensics/collections`, { query: q(params) }),
   get: (id: string) => request<ForensicCollection>(`${P}/forensics/collections/${encodeURIComponent(id)}`),

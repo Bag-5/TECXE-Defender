@@ -319,7 +319,14 @@ class _Parser:
                 return left
             elif token.kind == "op" and token.value == ")":
                 return left
-            elif token.kind == "word" and token.value.lower() in ("since", "after", "before", "until"):
+            elif token.kind == "word" and token.value.lower().split(":", 1)[0] in (
+                "since",
+                "after",
+                "before",
+                "until",
+            ):
+                left = and_(left, self._parse_term())
+            elif token.kind == "word" or (token.kind == "op" and token.value == "("):
                 left = and_(left, self._parse_term())
             else:
                 return left
@@ -337,7 +344,7 @@ class _Parser:
             return inner
         if token.kind != "word":
             raise BadRequestError("Expected a field name.", details={"token": token.value[:40]})
-        lowered = token.value.lower()
+        lowered = token.value.lower().split(":", 1)[0]
         if lowered in ("since", "after", "before", "until"):
             # since:24h / after:2026-01-01T00:00:00Z
             raw = token.value
