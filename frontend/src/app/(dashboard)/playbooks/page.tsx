@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { listAlerts, listIncidents } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { playbooksApi } from "@/lib/enterpriseApi";
 import type { Playbook, PlaybookRun } from "@/lib/enterpriseTypes";
 import { errorMessage, useApiData } from "@/lib/hooks";
@@ -31,6 +32,7 @@ const DEFAULT_DEFINITION = JSON.stringify(
 );
 
 export default function PlaybooksPage() {
+  const { isAdmin } = useAuth();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [definition, setDefinition] = useState(DEFAULT_DEFINITION);
@@ -116,7 +118,7 @@ export default function PlaybooksPage() {
     <div className="page-stack">
       <PageHeader
         title="SOAR playbooks"
-        description="Versioned response workflows. Destructive steps always wait for a human approval, and every run supports a dry-run first."
+        description="Step-by-step response plans that a computer can follow automatically. Dangerous steps always stop and wait for a person to approve, and you can test a plan first without changing anything."
       />
 
       <Card title="New playbook">
@@ -231,7 +233,7 @@ export default function PlaybooksPage() {
                   <strong>Run {lastRun.id.slice(0, 8)}…</strong> · <StatusBadge status={lastRun.status} /> · mode {lastRun.mode}
                   {lastRun.error ? <p className="muted-text">{lastRun.error}</p> : null}
                 </div>
-                {lastRun.status === "awaiting_approval" ? (
+                {lastRun.status === "awaiting_approval" && isAdmin ? (
                   <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => void approve(lastRun.id)}>
                     Approve next step
                   </button>
@@ -270,7 +272,7 @@ export default function PlaybooksPage() {
                 </td>
                 <td className="cell-sub">{row.error ?? ""}</td>
                 <td className="row-actions">
-                  {row.status === "awaiting_approval" ? (
+                  {row.status === "awaiting_approval" && isAdmin ? (
                     <button type="button" className="button button-small button-primary" disabled={busy} onClick={() => void approve(row.id)}>
                       Approve
                     </button>

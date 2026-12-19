@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { listEndpoints } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { enterpriseApi } from "@/lib/enterpriseApi";
 import type { AuditEntry, AuditVerify } from "@/lib/enterpriseTypes";
 import { errorMessage, useApiData } from "@/lib/hooks";
@@ -640,16 +641,20 @@ function AuditTab() {
 }
 
 export default function EnterprisePage() {
+  const { isAdmin } = useAuth();
   const [tab, setTab] = useState<TabId>("dashboards");
+  const visibleTabs = TABS.filter(
+    (item) => item.id !== "tenants" && item.id !== "audit" || isAdmin,
+  );
 
   return (
     <div className="page-stack">
       <PageHeader
         title="Enterprise"
-        description="SOC and executive dashboards, compliance evidence, tenants and host groups, policy profiles, and the tamper-evident audit chain."
+        description="Company-wide views: overall security health, paperwork for audits and regulations, groups of computers, shared settings, and a tamper-proof record of who did what."
       />
       <div className="button-row">
-        {TABS.map((item) => (
+        {visibleTabs.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -662,9 +667,9 @@ export default function EnterprisePage() {
       </div>
       {tab === "dashboards" ? <DashboardsTab /> : null}
       {tab === "compliance" ? <ComplianceTab /> : null}
-      {tab === "tenants" ? <TenantsTab /> : null}
+      {tab === "tenants" && isAdmin ? <TenantsTab /> : null}
       {tab === "policy" ? <PolicyTab /> : null}
-      {tab === "audit" ? <AuditTab /> : null}
+      {tab === "audit" && isAdmin ? <AuditTab /> : null}
     </div>
   );
 }

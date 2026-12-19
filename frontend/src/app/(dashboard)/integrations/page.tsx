@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { listIncidents } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { notificationsApi, retentionApi, siemApi, ticketingApi } from "@/lib/enterpriseApi";
 import type { ApiKeyRecord } from "@/lib/enterpriseTypes";
 import { errorMessage, useApiData } from "@/lib/hooks";
@@ -633,16 +634,18 @@ function ApiKeysTab() {
 }
 
 export default function IntegrationsPage() {
+  const { isAdmin } = useAuth();
   const [tab, setTab] = useState<TabId>("notifications");
+  const visibleTabs = TABS.filter((item) => item.id !== "apikeys" || isAdmin);
 
   return (
     <div className="page-stack">
       <PageHeader
         title="Integrations"
-        description="Outbound notification, ticketing, SIEM export, data retention, and scoped API keys."
+        description="Connections to the outside world: sending alerts to other systems, linking cases to help-desk tickets, keeping old records, and passwords for automated tools."
       />
       <div className="button-row">
-        {TABS.map((item) => (
+        {visibleTabs.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -657,7 +660,7 @@ export default function IntegrationsPage() {
       {tab === "ticketing" ? <TicketingTab /> : null}
       {tab === "siem" ? <SiemTab /> : null}
       {tab === "retention" ? <RetentionTab /> : null}
-      {tab === "apikeys" ? <ApiKeysTab /> : null}
+      {tab === "apikeys" && isAdmin ? <ApiKeysTab /> : null}
     </div>
   );
 }

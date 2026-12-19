@@ -55,6 +55,20 @@ Captured from a live local run (analyst account) against the seeded development 
 |---|
 | ![Live response console](docs/screenshots/console.png) |
 
+### Built for three roles
+
+Everyone signs in to the same platform, but each role gets only the tools it is allowed to use — the sidebar, tabs and action buttons adapt, and the backend enforces the same rules independently.
+
+| Role | Screenshot | What they do |
+|---|---|---|
+| **Administrator** | ![Admin users](docs/screenshots/roles/admin-users.png) | Manages people and computers, approves dangerous actions, configures integrations, verifies the audit chain. |
+| **Analyst** | ![Analyst hunting](docs/screenshots/roles/analyst-hunting-results.png) | Triages warnings, investigates cases, hunts, proposes responses, requests evidence. |
+| **Viewer** | ![Viewer integrations](docs/screenshots/roles/viewer-apikeys-denied.png) | Read-only oversight for auditors and executives; write controls and admin tabs are hidden. |
+
+The in-app **Guide** page explains the system in plain English, including what each role can and cannot do:
+
+![Guide](docs/screenshots/roles/guide.png)
+
 ---
 
 ## Architecture

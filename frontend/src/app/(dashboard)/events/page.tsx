@@ -34,7 +34,7 @@ export default function EventsPage() {
     <>
       <PageHeader
         title="Events"
-        description="Security telemetry received from monitored endpoints."
+        description="Activity reports sent in by the monitored computers (programs starting, sign-ins, file changes)."
         actions={
           <>
             <LastUpdated at={updatedAt} />

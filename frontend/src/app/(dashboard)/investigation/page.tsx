@@ -186,7 +186,7 @@ export default function InvestigationPage() {
     <div className="page-stack">
       <PageHeader
         title="Investigation"
-        description="Process trees, cross-host attack timeline, and an interactive entity graph built deterministically from stored telemetry."
+        description="See what happened, step by step: which program started which, on which computers, and how the warning signs connect together."
       />
 
       <Card title="Target">

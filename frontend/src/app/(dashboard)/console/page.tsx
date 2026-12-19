@@ -140,7 +140,7 @@ export default function ConsolePage() {
     <div className="page-stack">
       <PageHeader
         title="Live response console"
-        description="Fixed read-only command allowlist. No free-form shell: analysts pick a command and typed arguments, and every session and command is recorded."
+        description="Look at a computer live, using only safe read-only checks (for example: list running programs). There is no free typing of commands, and everything done here is recorded."
       />
 
       <Card title="Start a session" subtitle="Sessions are audited and can be closed at any time.">

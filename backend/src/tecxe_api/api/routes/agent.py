@@ -443,7 +443,7 @@ def ingest_events(
             }
             for event in to_insert
         ]
-        inserted_count = _insert_ignore_conflicts(db, rows)
+        _insert_ignore_conflicts(db, rows)
         endpoint.last_seen_at = now
         endpoint.ip_address = client_ip(request) or endpoint.ip_address
         db.commit()
@@ -457,9 +457,12 @@ def ingest_events(
         ).all()
         process_ingested_events(db, endpoint, list(stored_events))
 
-    # Events that raced with another request count as duplicates.
+    # Classify by what is actually stored, not by the INSERT rowcount: with
+    # psycopg the rowcount of an ON CONFLICT DO NOTHING multi-row insert can
+    # under-report, which previously mislabelled freshly stored rows as
+    # duplicates (accepted=0) even though they were committed and detected.
     inserted_ids: set[str] = set()
-    if to_insert and inserted_count < len(to_insert):
+    if to_insert:
         present_ids = set(
             db.scalars(
                 select(Event.event_id).where(
@@ -468,18 +471,14 @@ def ingest_events(
                 )
             ).all()
         )
-        # We cannot tell which of the raced rows we inserted; classify rows absent from the
-        # pre-check as accepted up to inserted_count and the rest duplicate.
-        remainder = [e.event_id for e in to_insert if e.event_id in present_ids]
-        inserted_ids = set(remainder[:inserted_count])
-        for event_id in remainder[inserted_count:]:
-            results.append(
-                EventResultItem(
-                    event_id=event_id, status="duplicate", reason="already ingested"
+        inserted_ids = present_ids - existing_ids
+        for event in to_insert:
+            if event.event_id not in present_ids:
+                results.append(
+                    EventResultItem(
+                        event_id=event.event_id, status="duplicate", reason="already ingested"
+                    )
                 )
-            )
-    else:
-        inserted_ids = {event.event_id for event in to_insert}
 
     for event in unique_valid:
         if event.event_id in existing_ids:

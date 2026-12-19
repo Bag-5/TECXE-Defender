@@ -111,7 +111,7 @@ export default function AlertsPage() {
     <>
       <PageHeader
         title="Alerts"
-        description="Detection-derived alerts from deterministic rules. AI analysis is advisory only."
+        description="Warnings raised by fixed security rules watching the activity reports. The AI helper can explain a warning, but it never creates or removes one."
         actions={
           <>
             <LastUpdated at={updatedAt} />

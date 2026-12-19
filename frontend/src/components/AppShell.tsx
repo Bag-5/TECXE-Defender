@@ -14,6 +14,8 @@ interface NavItem {
   label: string;
   /** Exact match only (used for the overview root path). */
   exact?: boolean;
+  /** Roles that may see this item. Omitted = every signed-in role. */
+  roles?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -29,7 +31,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/forensics", label: "Forensics" },
   { href: "/playbooks", label: "Playbooks" },
   { href: "/integrations", label: "Integrations" },
-  { href: "/ai", label: "AI Ops" },
+  { href: "/ai", label: "AI Help", roles: ["admin", "analyst"] },
+  { href: "/guide", label: "Guide" },
   { href: "/enterprise", label: "Enterprise" },
   { href: "/settings", label: "Settings" },
 ];
@@ -106,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Primary">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(user.role)).map((item) => (
             <Link
               key={item.href}
               href={item.href}

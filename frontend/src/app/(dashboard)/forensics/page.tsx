@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { listEndpoints, listIncidents } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { forensicsApi } from "@/lib/enterpriseApi";
 import type { ForensicCollection } from "@/lib/enterpriseTypes";
 import { errorMessage, useApiData } from "@/lib/hooks";
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui";
 
 export default function ForensicsPage() {
+  const { isAdmin } = useAuth();
   const [endpointId, setEndpointId] = useState("");
   const [incidentId, setIncidentId] = useState("");
   const [reason, setReason] = useState("");
@@ -90,7 +92,7 @@ export default function ForensicsPage() {
     <div className="page-stack">
       <PageHeader
         title="Forensics"
-        description="Targeted artifact collection with an approval gate, hashed evidence, and chain of custody. Nothing is collected without a decision."
+        description="Collect specific evidence files from a computer (for example its program list). Nothing is collected until an administrator approves, and every file is sealed with a fingerprint so it cannot be tampered with."
       />
 
       <Card title="Request a collection" subtitle="Requires approval before the agent executes anything.">
@@ -158,7 +160,7 @@ export default function ForensicsPage() {
           title={`Collection ${detail.id.slice(0, 8)}…`}
           subtitle={`Status ${detail.status} · endpoint ${detail.endpoint_id.slice(0, 8)}…`}
           actions={
-            detail.status === "pending" ? (
+            detail.status === "pending" && isAdmin ? (
               <div className="button-row">
                 <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => void decide(detail.id, true)}>
                   Approve

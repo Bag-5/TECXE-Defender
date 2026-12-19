@@ -86,7 +86,7 @@ export default function HuntingPage() {
     <div className="page-stack">
       <PageHeader
         title="Threat hunting"
-        description="Safe parameterized query language across tenant telemetry. The AI translator only proposes a query; nothing runs until you confirm."
+        description="Search the activity reports from all monitored computers. The built-in search language is safe to use, and the AI helper only suggests a search — it never runs anything without you pressing the button."
       />
 
       <Card title="Query" subtitle={describe.data?.example ? `Example: ${describe.data.example}` : "Filters, time ranges, stats, sort, limit"}>

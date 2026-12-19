@@ -162,7 +162,7 @@ export default function ResponsePage() {
     <>
       <PageHeader
         title="Response"
-        description="Proposed response actions, approval policies and execution records. No endpoint execution occurs here."
+        description="Actions someone proposed to stop a threat (such as isolating a computer), who approved them, and what actually happened. Nothing runs on a computer from this page alone."
         actions={
           <>
             <LastUpdated at={new Date()} />

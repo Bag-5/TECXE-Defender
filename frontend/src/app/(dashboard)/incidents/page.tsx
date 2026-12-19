@@ -97,7 +97,7 @@ export default function IncidentsPage() {
     <>
       <PageHeader
         title="Incidents"
-        description="Investigation records that group related alerts, notes, timeline and reports."
+        description="Cases that group related warnings together, with notes, a timeline of events, and written reports."
         actions={
           <>
             <LastUpdated at={updatedAt} />

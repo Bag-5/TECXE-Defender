@@ -118,7 +118,7 @@ export default function AiOpsPage() {
     <div className="page-stack">
       <PageHeader
         title="AI operations"
-        description="Assistive AI only: every output is labelled AI-ADVISORY, grounded in evidence, and never takes an autonomous action. Detection stays deterministic."
+        description="The AI helper explains alerts and suggests next steps. Its advice is labelled AI-ADVISORY, is based only on the evidence shown, and it can never act on its own. Warnings themselves come from fixed rules, with or without AI."
       />
 
       {error ? <ErrorBanner message={error} /> : null}
