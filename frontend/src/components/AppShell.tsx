@@ -68,6 +68,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     setNavOpen(false);
   }, [pathname]);
 
+  // Role identity drives the accent colour of the whole shell.
+  useEffect(() => {
+    if (user) {
+      document.documentElement.dataset.role = user.role;
+    } else {
+      delete document.documentElement.dataset.role;
+    }
+  }, [user]);
+
   if (loading) {
     return (
       <div className="boot-screen">

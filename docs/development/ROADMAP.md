@@ -261,6 +261,102 @@ Done when: an external penetration test and threat model review are completed an
 
 ---
 
+## Track N: Installable desktop product (81-86)
+
+Goal: TECXE-Defender as a Windows app someone double-clicks, not two dev servers.
+
+**81. Tauri desktop shell**
+Goal: a real window around the dashboard.
+Done when: a Tauri 2 app opens the local dashboard, has a tray icon (open/quit), runs a single instance that focuses the existing window, and remembers window size and position.
+
+**82. Windows services packaging**
+Goal: the stack survives reboots without a terminal.
+Done when: WinSW services run the API, the web dashboard and the agent; configuration and logs live under `%ProgramData%\TECXE-Defender`; start/stop/restart verified.
+
+**83. Inno Setup installer**
+Goal: one setup exe.
+Done when: the installer ships the desktop app plus services, offers desktop and start-at-login shortcuts, upgrades in place, and its uninstaller stops services but keeps configuration and data.
+
+**84. First-run experience**
+Goal: zero-terminal onboarding.
+Done when: first launch checks the database connection, creates the first administrator, and shows service readiness before the dashboard opens.
+
+**85. App updates**
+Goal: keep installs current without re-downloading by hand.
+Done when: a signed update manifest is checked on demand and updates roll out in rings.
+
+**86. Release pipeline**
+Goal: every release reproducible.
+Done when: CI produces the installer, checksums and a changelog, and publishes versioned artifacts.
+
+## Track O: Themes and role identity (87-90)
+
+Goal: the interface looks different for each role and works in every light condition.
+
+**87. Theme system**
+Goal: System / Light / Dark.
+Done when: all surfaces come from CSS tokens, the choice persists per browser, and "System" follows the OS setting live.
+
+**88. Role-based colours**
+Goal: you know who is signed in at a glance.
+Done when: administrator (gold), analyst (blue) and viewer (slate) accents apply to navigation, badges and buttons, independently of the light/dark theme.
+
+**89. Appearance settings**
+Goal: user control without developer help.
+Done when: an Appearance tab offers the three themes plus a role-colour explanation, applied instantly.
+
+**90. Accessibility audit**
+Goal: readable for everyone.
+Done when: every theme x role combination meets WCAG AA contrast for text and controls, and keyboard focus is visible.
+
+## Track P: Language and onboarding (91-93)
+
+**91. Plain-English pass**
+Goal: a non-expert understands every screen.
+Done when: every page title, empty state and error message is rewritten in everyday language.
+
+**92. Guided onboarding**
+Goal: first-login confidence.
+Done when: a checklist walks a new user through overview, one alert, and one investigation, and remembers progress.
+
+**93. Glossary and tooltips**
+Goal: security terms explained where they appear.
+Done when: inline explanations cover the common terms (endpoint, telemetry, alert, incident, indicator, IOC, quarantine, isolation).
+
+## Track Q: Operational depth (94-97)
+
+**94. Demo data pipeline**
+Goal: a believable demo and reproducible screenshots.
+Done when: one command seeds realistic endpoints, events and alerts, and a script regenerates the README images.
+
+**95. Packaged agent enrollment**
+Goal: the installed agent joins without a terminal.
+Done when: the desktop app can approve a local agent enrollment through the admin UI.
+
+**96. Performance pass**
+Goal: snappy on a 4 GB machine with a hosted database.
+Done when: hot queries have indexes, repeated requests are cached or batched, and login latency is measured and reduced without weakening hashing in production.
+
+**97. Backup and restore**
+Goal: never lose configuration or evidence.
+Done when: a script backs up configuration and data, and a restore is verified from the backup.
+
+## Track R: Release readiness (98-100)
+
+**98. Install test matrix**
+Goal: prove the installer, not just the dev tree.
+Done when: fresh install, upgrade, repair, and uninstall-preserves-data are each verified on a clean Windows user profile.
+
+**99. Security review**
+Goal: the packaged app is as hardened as the code.
+Done when: code signing plan, CSP, least-privilege service accounts, and "no secrets in the installer" are reviewed and recorded.
+
+**100. Documentation and go-live**
+Goal: hand over a finished product.
+Done when: INSTALL, UPGRADE, the operator handbook and the README are current, and the release checklist is signed.
+
+---
+
 ## Suggested order
 
 1. **31-36 first.** Without CI, native deployment, workers, and observability, everything after is risky to build.

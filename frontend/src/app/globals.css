@@ -33,6 +33,74 @@
   --sidebar-width: 240px;
 }
 
+/* --- Theme system --------------------------------------------------------- */
+/* Dark is the default (:root above). Light and role accents override tokens. */
+:root {
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f7fa;
+  --bg-elevated: #ffffff;
+  --panel: #ffffff;
+  --panel-alt: #eef2f7;
+  --border: #dbe3ec;
+  --border-strong: #c3cedb;
+  --text: #17212e;
+  --text-muted: #5a6a7e;
+  --text-dim: #7f8da0;
+  --accent: #1f6fd0;
+  --accent-soft: rgba(31, 111, 208, 0.12);
+  --accent-strong: #1558a8;
+  --ok: #1a7f37;
+  --ok-soft: rgba(26, 127, 55, 0.12);
+  --warn: #9a6700;
+  --warn-soft: rgba(154, 103, 0, 0.12);
+  --bad: #cf222e;
+  --bad-soft: rgba(207, 34, 46, 0.12);
+  --neutral-soft: rgba(90, 106, 126, 0.12);
+  --shadow: 0 8px 24px rgba(23, 33, 46, 0.1);
+}
+
+/* Role identity: the accent colour tells you who is signed in.
+   Admin = gold, Analyst = blue, Viewer = slate. */
+[data-role="admin"] {
+  --accent: #f5b301;
+  --accent-soft: rgba(245, 179, 1, 0.14);
+  --accent-strong: #cf9200;
+}
+
+[data-role="viewer"] {
+  --accent: #94a3b8;
+  --accent-soft: rgba(148, 163, 184, 0.16);
+  --accent-strong: #64748b;
+}
+
+[data-theme="light"][data-role="admin"] {
+  --accent: #a87a00;
+  --accent-soft: rgba(168, 122, 0, 0.12);
+  --accent-strong: #7d5a00;
+}
+
+[data-theme="light"][data-role="viewer"] {
+  --accent: #51617a;
+  --accent-soft: rgba(81, 97, 122, 0.12);
+  --accent-strong: #3b4a61;
+}
+
+/* Light theme: darken the pastel badge/banner text so it stays readable. */
+[data-theme="light"] .cat-process { color: #0b6aa8; }
+[data-theme="light"] .cat-file { color: #6d3fc0; }
+[data-theme="light"] .cat-network { color: #0f7a4d; }
+[data-theme="light"] .cat-account { color: #a3407e; }
+[data-theme="light"] .cat-system { color: #8a6400; }
+[data-theme="light"] .cat-agent { color: #3f4fc4; }
+[data-theme="light"] .cat-detection { color: #a83a3a; }
+[data-theme="light"] .banner-error { color: #8f1d26; }
+[data-theme="light"] .banner-success { color: #14622c; }
+[data-theme="light"] .badge-role-admin { color: #7d5a00; }
+
 *,
 *::before,
 *::after {
@@ -616,7 +684,7 @@ textarea.input {
 
 .nav-link.active {
   background: var(--accent-soft);
-  color: #cfe4ff;
+  color: var(--text);
   border-left-color: var(--accent);
 }
 
